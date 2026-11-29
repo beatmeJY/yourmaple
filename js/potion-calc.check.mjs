@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { perUnitText, petKeep, petPercent, petPlan, rankPotions, recoverOf, shopOf } from "./potion-calc.js";
-import { POTIONS } from "./potion-data.js";
+import { POTIONS, SHOP_NPCS } from "./potion-data.js";
 
 const red = { name: "빨간 포션", hp: 50, price: 47, myo: 47 };
 const meat = { name: "짐승의 고기", hp: 100, price: 100, myo: 106 };
@@ -161,5 +161,12 @@ assert.equal(petPlan([cheese], { kind: "hp", target: 9900, max: { hp: 10000 } })
 assert.equal(petKeep(10200, 37.5), 3825);
 assert.equal(petKeep(10200, 40), 4080);
 assert.equal(petKeep(9999, 2.5), 250); // 249.975 → 올림
+
+// 상점 물약은 모두 파는 NPC 얼굴이 있고, 얼굴 자리(가운데·지름)가 그림 안에 있다
+for (const potion of POTIONS.filter((p) => p.price != null)) assert.ok(SHOP_NPCS[potion.npc], `${potion.name} 파는 NPC 얼굴 없음: ${potion.npc}`);
+assert.ok(SHOP_NPCS.묘묘);
+for (const [name, npc] of Object.entries(SHOP_NPCS)) {
+  assert.ok(npc.cx > 0 && npc.cx < npc.w && npc.cy > 0 && npc.cy < npc.h && npc.s > 0 && npc.s <= Math.min(npc.w, npc.h), name);
+}
 
 console.log("potion-calc ok");

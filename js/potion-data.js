@@ -82,3 +82,25 @@ export const POTIONS = [
 export function potionIcon(potion) {
   return `https://maplestory.io/api/${potion.icon ?? "GMS/83"}/item/${potion.id}/icon`;
 }
+
+// 상점 NPC 얼굴(2026-11-29 사용자 요청): 공개 게임 자료의 NPC 번호, 그림(가로 w × 세로 h)에서 얼굴 가운데(cx, cy)와
+// 동그라미에 담을 정사각형 크기(s). 번호는 공개 게임 자료의 이름·위치로 확인했고, 캄퐁 마을 상점은 사용자 캡처와 그림을 맞춰 봄.
+export const SHOP_NPCS = {
+  미스키: { id: 2041006, w: 53, h: 70, cx: 27, cy: 22, s: 36 },
+  페퍼: { id: 2051000, w: 42, h: 69, cx: 22, cy: 22, s: 34 },
+  미키: { id: 9201060, w: 105, h: 91, cx: 55, cy: 50, s: 36 },
+  로보: { id: 9110007, w: 102, h: 84, cx: 45, cy: 27, s: 38 },
+  타루: { id: 9110004, w: 44, h: 66, cx: 22, cy: 22, s: 32 },
+  쟈켄: { id: 9110003, w: 65, h: 73, cx: 33, cy: 21, s: 34 },
+  톨이: { id: 2040051, w: 94, h: 89, cx: 32, cy: 56, s: 34 },
+  오안네스: { id: 2060004, w: 59, h: 72, cx: 27, cy: 22, s: 34 },
+  도란: { id: 9120002, w: 46, h: 75, cx: 23, cy: 26, s: 32 },
+  사탕기계: { id: 2040049, w: 50, h: 76, cx: 25, cy: 31, s: 48 },
+  "24시간 포장마차": { id: 1061001, w: 157, h: 123, cx: 114, cy: 30, s: 40 },
+  "캄퐁 마을 상점": { id: 9270065, w: 124, h: 95, cx: 99, cy: 39, s: 36 },
+  묘묘: { id: 9090000, w: 58, h: 98, cx: 28, cy: 21, s: 36 },
+};
+
+export function npcIcon(npc) {
+  return `https://maplestory.io/api/GMS/83/npc/${npc.id}/icon`;
+}

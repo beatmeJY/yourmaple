@@ -1,5 +1,5 @@
 import { escapeHtml, formatCount, readBig } from "../format.js";
-import { POTIONS, potionIcon } from "../potion-data.js";
+import { POTIONS, SHOP_NPCS, npcIcon, potionIcon } from "../potion-data.js";
 import { petPlan, rankPotions, PET_MAX, PET_STEP } from "../potion-calc.js";
 import { burstAt, sfx } from "../effects.js";
 import { getSupabase } from "../supabase-client.js";
@@ -91,6 +91,18 @@ const nameWithMark = (row) => `${escapeHtml(row.potion.name)}${sourceMark(row.so
 // 1당 메소: 1 근처에서 순위가 갈리므로 소수 셋째 자리까지(1.006 · 1.009 · 1.010)
 const perOne = (row) => row.perUnit.toLocaleString("ko-KR", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 const costText = (row) => formatCount(Math.round(row.perUnit * UNIT));
+// 상점 NPC 얼굴 동그라미: 그림에서 얼굴 부분만 보이게 잘라 담는다(그림을 못 받으면 이름 첫 글자)
+const MYO_SHOP = { npc: "묘묘", map: "루디브리엄 고양이 상점" };
+function npcFace(name, where = "", extra = "") {
+  const npc = SHOP_NPCS[name];
+  const label = escapeHtml(where ? `${name} · ${where}` : name);
+  const first = escapeHtml([...name][0] ?? "?");
+  if (!npc) return `<span class="pt-npc is-text${extra}" title="${label}" aria-hidden="true"><b>${first}</b></span>`;
+  const style = `--fw:${(npc.w / npc.s).toFixed(3)};--fx:${((npc.cx - npc.s / 2) / npc.s).toFixed(3)};--fy:${((npc.cy - npc.s / 2) / npc.s).toFixed(3)}`;
+  return `<span class="pt-npc${extra}" style="${style}" title="${label}" aria-hidden="true" data-first="${first}"><img src="${escapeHtml(npcIcon(npc))}" alt="" loading="lazy" decoding="async" data-npc-img /></span>`;
+}
+// 실제로 쓴 가격의 NPC(거래소면 없음)
+const usedNpc = (potion, source) => (source === "shop" ? npcFace(potion.npc, potion.map, " is-badge") : source === "myo" ? npcFace(MYO_SHOP.npc, MYO_SHOP.map, " is-badge") : "");
 const icon = (potion, size) => `<img class="pt-icon" src="${escapeHtml(potionIcon(potion))}" alt="" width="${size}" height="${size}" loading="lazy" />`;
 
 function podium(rows, tab) {
@@ -99,7 +111,7 @@ function podium(rows, tab) {
   return `<ol class="pt-podium" aria-label="효율 상위 3개">${top.map((row, index) => `
     <li class="pt-top is-rank-${row.rank}" style="--i:${index}">
       <span class="pt-top-rank">${row.rank}<small>위</small></span>
-      <span class="pt-top-art">${icon(row.potion, 44)}</span>
+      <span class="pt-top-art">${icon(row.potion, 44)}${usedNpc(row.potion, row.source)}</span>
       <strong class="pt-top-name">${nameWithMark(row)}</strong>
       <span class="pt-top-recover">${recoverText(row, tab)}</span>
       <span class="pt-top-cost"><b>${perOne(row)}</b><small>메소 / 회복 1</small></span>
@@ -215,8 +227,8 @@ export function render(root) {
 
   function sourcesHtml(potion, source) {
     const parts = [];
-    if (potion.price) parts.push(`<span class="pt-src is-shop${source === "shop" ? " is-used" : ""}"><i>상점</i><b>${formatCount(potion.price)}</b><small>${escapeHtml(potion.npc)} · ${escapeHtml(potion.map)}</small></span>`);
-    if (state.useMyo && potion.myo != null) parts.push(`<span class="pt-src is-myo${source === "myo" ? " is-used" : ""}"><i>묘묘</i><b>${formatCount(potion.myo)}</b>${potion.myo === potion.price ? "<small>상점과 같음</small>" : ""}</span>`);
+    if (potion.price) parts.push(`<span class="pt-src is-shop${source === "shop" ? " is-used" : ""}" title="${escapeHtml(potion.npc)} · ${escapeHtml(potion.map)}">${npcFace(potion.npc)}<i>상점</i><b>${formatCount(potion.price)}</b><small>${escapeHtml(potion.npc)} · ${escapeHtml(potion.map)}</small></span>`);
+    if (state.useMyo && potion.myo != null) parts.push(`<span class="pt-src is-myo${source === "myo" ? " is-used" : ""}" title="${MYO_SHOP.npc} · ${MYO_SHOP.map}">${npcFace(MYO_SHOP.npc)}<i>묘묘</i><b>${formatCount(potion.myo)}</b>${potion.myo === potion.price ? "<small>상점과 같음</small>" : ""}</span>`);
     parts.push(marketField(potion, source === "market"));
     return parts.join("");
   }
@@ -253,7 +265,7 @@ export function render(root) {
   function optionBody(pick, unit, note) {
     return `
       <div class="pt-opt-main">
-        <span class="pt-opt-art">${icon(pick.potion, 40)}${pick.count > 1 ? `<b class="pt-opt-count">×${pick.count}</b>` : ""}</span>
+        <span class="pt-opt-art">${icon(pick.potion, 40)}${usedNpc(pick.potion, pick.source)}${pick.count > 1 ? `<b class="pt-opt-count">×${pick.count}</b>` : ""}</span>
         <span class="pt-opt-name"><strong>${escapeHtml(pick.potion.name)}${sourceMark(pick.source)}</strong><small>${unit} ${formatCount(pick.recover)}${pick.count > 1 ? ` × ${pick.count} = ${formatCount(pick.recover * pick.count)}` : ""} · 개당 ${formatCount(pick.price)}</small></span>
       </div>
       <span class="pt-opt-set${pick.danger ? " is-risky" : ""}"><b>${pick.percent.toLocaleString("ko-KR")}%</b> 세팅 · ${unit} ${formatCount(pick.keep)} 아래면 먹음</span>
@@ -646,6 +658,15 @@ export function render(root) {
     root.querySelector(`[data-tab="${next.id}"]`).focus();
     event.preventDefault();
   });
+
+  // NPC 그림을 못 받으면 첫 글자로(error 는 버블링하지 않아 잡는 단계에서 받는다)
+  root.addEventListener("error", (event) => {
+    const img = event.target;
+    if (!(img instanceof HTMLImageElement) || !img.matches("[data-npc-img]")) return;
+    const face = img.closest(".pt-npc");
+    face.classList.add("is-text");
+    face.innerHTML = `<b>${escapeHtml(face.dataset.first ?? "?")}</b>`;
+  }, true);
 
   root.addEventListener("focusout", (event) => {
     const market = event.target.closest?.("[data-market]");
