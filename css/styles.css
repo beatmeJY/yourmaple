@@ -17461,29 +17461,30 @@ body:has(.mock-badge) .transport-widget.is-docked { position: relative; inset: a
 .map-stage > img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; object-fit: fill; image-rendering: pixelated; opacity: .92; }
 .map-stage.is-plain { position: static; display: grid; place-items: center; height: 220px; width: 100%; }
 .map-stage.is-plain > img { position: static; width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; }
-.map-stage-layer { position: absolute; inset: 0; }
+.map-stage-layer { position: absolute; inset: 0; overflow: clip; }
 /* 맵 전체 그림: 크게 줄여 보이므로 부드럽게(미니맵은 도트 그대로). */
 .map-stage.is-full > img { image-rendering: auto; opacity: 1; }
 .map-stage.is-plain > img.map-render-image { image-rendering: auto; }
 .map-stage.is-plain:has(> .map-render-image) { height: min(320px, 46vh); }
 .map-monster-count { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 999px; font-style: normal; font-weight: 700; color: var(--gold); background: color-mix(in srgb, var(--gold) 14%, transparent); }
-.map-spawn { position: absolute; width: 36px; height: 36px; transform: translate(-50%, -88%); display: grid; place-items: end center; z-index: 1; text-decoration: none; filter: drop-shadow(0 2px 3px rgba(0,0,0,.6)); animation: map-spawn-in .5s var(--spring) both; animation-delay: calc(var(--i, 0) * 22ms + .15s); transition: transform .2s var(--spring), filter .2s; }
-.map-spawn img { max-width: 36px; max-height: 36px; width: auto; height: auto; object-fit: contain; }
+.map-spawn { position: absolute; width: var(--mob-w, 36px); height: var(--mob-h, 36px); transform: translate(-50%, -100%); display: grid; place-items: end center; z-index: 1; text-decoration: none; filter: drop-shadow(0 2px 3px rgba(0,0,0,.6)); animation: map-spawn-in .5s var(--spring) both; animation-delay: calc(var(--i, 0) * 22ms + .15s); transition: transform .2s var(--spring), filter .2s; }
+.map-spawn img { max-width: none; max-height: none; width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+.map-spawn::after { content: ""; position: absolute; min-width: 24px; min-height: 24px; width: 100%; height: 100%; bottom: 0; left: 50%; transform: translateX(-50%); }
 .map-spawn b { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--danger); color: #fff; font-size: 10px; }
-.map-spawn:hover, .map-spawn:focus-visible, .map-spawn.is-lit { transform: translate(-50%, -88%) scale(1.45); z-index: 3; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--gold) 80%, transparent)); }
+.map-spawn:hover, .map-spawn:focus-visible, .map-spawn.is-lit { transform: translate(-50%, -100%) scale(1.45); z-index: 3; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--gold) 80%, transparent)); }
 @keyframes map-spawn-in { from { opacity: 0; transform: translate(-50%, -40%) scale(.4); } }
 .map-portal { position: absolute; width: 30px; height: 38px; transform: translate(-50%, -82%); padding: 0; border: 0; background: none; cursor: pointer; z-index: 2; }
-.map-portal i { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(closest-side, #fff 0 14%, hsl(195 100% 70%) 30%, hsl(210 100% 55% / .55) 60%, transparent 72%); box-shadow: 0 0 14px 3px hsl(200 100% 60% / .55); animation: map-portal-pulse 1.6s ease-in-out infinite; }
-.map-portal i::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid transparent; border-top-color: hsl(190 100% 80% / .9); border-bottom-color: hsl(220 100% 70% / .7); animation: map-portal-spin 1.2s linear infinite; }
-.map-portal.is-hidden i { background: radial-gradient(closest-side, hsl(280 80% 85% / .9) 0 14%, hsl(275 70% 60% / .45) 45%, transparent 70%); box-shadow: 0 0 10px 1px hsl(275 70% 60% / .4); opacity: .8; }
-.map-portal.is-hidden i::after { border-style: dashed; border-color: hsl(280 70% 80% / .7); }
+.map-portal i { position: absolute; inset: 0; transform-origin: inherit; }
+.map-portal i img { display: block; width: 100%; height: 100%; max-width: none; max-height: none; image-rendering: pixelated; }
+.map-portal::after { content: ""; position: absolute; width: 100%; height: 100%; min-width: 24px; min-height: 24px; left: 50%; bottom: 0; transform: translateX(-50%); }
+.map-portal.is-hidden i { opacity: 1; }
 .map-portal-tip { position: absolute; left: 50%; bottom: calc(100% + 4px); transform: translate(-50%, 4px); padding: 5px 9px; border-radius: 9px; background: rgba(10, 12, 22, .92); border: 1px solid color-mix(in srgb, hsl(200 100% 60%) 50%, var(--line)); color: var(--text); font-size: 12px; font-weight: 700; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .15s, transform .2s var(--spring); }
 .map-portal:hover .map-portal-tip, .map-portal:focus-visible .map-portal-tip { opacity: 1; transform: translate(-50%, 0); }
-.map-portal:hover i, .map-portal:focus-visible i { box-shadow: 0 0 22px 7px hsl(200 100% 65% / .75); }
+.map-portal:hover i, .map-portal:focus-visible i { filter: drop-shadow(0 0 6px var(--gold)); }
 .map-portal:focus-visible { outline: none; }
 .map-portal:focus-visible i { outline: 2px solid var(--gold); outline-offset: 3px; }
 .map-portal.is-entering i { animation: map-portal-suck .42s ease-in forwards; }
-.map-portal.is-arrival i { animation: map-portal-arrive 1.3s ease-out both, map-portal-pulse 1.6s 1.3s ease-in-out infinite; }
+.map-portal.is-arrival i { animation: map-portal-arrive 1.3s ease-out both; }
 @keyframes map-portal-pulse { 50% { transform: scale(1.12); filter: brightness(1.25); } }
 @keyframes map-portal-spin { to { transform: rotate(360deg); } }
 @keyframes map-portal-suck { to { transform: scale(3); filter: brightness(2); } }

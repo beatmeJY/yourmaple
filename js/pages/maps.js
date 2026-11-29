@@ -1,5 +1,6 @@
 // 맵 정보(2026-11-23 사용자 요청): 우리 도감 몬스터가 나오는 맵만 보여 준다(맵 자체는 수집한 맵 전부를 DB 에 둔다, sql/076).
 // 이름은 수집한 한국어 이름, 틀리면 관리자가 "맵 수정"으로 고친다. 그림은 맵마다 정해진 버전(render.v·minimap.v)으로 공개 게임 데이터 서버에서 받는다.
+import { PORTAL_ART, portalFrame } from "../map-portal-art.js";
 import { canReviewCatalog } from "../catalog-review.js";
 import { catalogError } from "../catalog.js";
 import { catalogRpc, clearCatalogCache } from "../catalog-api.js";
@@ -116,7 +117,9 @@ async function renderDetail(root, slug, { result = null, arrival = "", push = fa
   slot.innerHTML = `<header class="map-hero ym-glass${arrival ? " is-arriving" : ""}"><div class="map-hero-copy"><span class="map-card-street">${text(map.street_name)}</span><h1>${escapeHtml(map.name)} ${sourceBadge}</h1>${english ? `<p class="hint" lang="en">${escapeHtml(english)}</p>` : ""}<div class="map-hero-stats"><div><span>맵 번호</span><strong>${escapeHtml(String(map.source_id))}</strong></div><div><span>몬스터</span><strong>${formatCount(monsters.length)}종</strong></div><div><span>레벨</span><strong>${escapeHtml(range)}</strong></div><div><span>이동 포탈</span><strong>${formatCount(portals.length)}곳</strong></div></div></div>${mapStage(map, art, minimap, portals, spawns, monsters)}</header>${portalList(portals)}<section class="catalog-detail-panel ym-glass map-monsters"><h2>이 맵에 나오는 몬스터</h2>${monsters.length ? `<div class="map-monster-grid">${monsters.map((m, i) => `<a class="map-monster${isChaosMonster(m.name) ? " is-chaos" : ""}" href="${monsterHref(m)}" data-monster-card="${escapeHtml(m.id)}" style="--i:${Math.min(i, 16)}"><span class="map-monster-art">${catalogMonsterImage(m, 64) || `<b>${escapeHtml([...m.name][0] ?? "?")}</b>`}</span><span class="map-monster-copy"><span class="map-monster-name">${isChaosMonster(m.name) ? chaosBadge : ""}<b>${escapeHtml(m.name)}</b></span><small>${m.max_count ? `<em class="map-monster-count">최대 ${escapeHtml(formatCount(m.max_count))}마리</em>` : ""}${m.level == null ? "레벨 미제공" : `Lv.${escapeHtml(formatCount(m.level))}`} · HP ${m.hp == null ? "미제공" : escapeHtml(formatCount(m.hp))} · EXP ${m.exp == null ? "미제공" : escapeHtml(formatCount(m.exp))}</small></span></a>`).join("")}</div>` : `<p class="hint">이 맵에 나오는 도감 몬스터가 없습니다.</p>`}<p class="hint">맵·포탈·몬스터 위치는 공개 게임 데이터 기준이에요. 메이플랜드와 다를 수 있어요.</p></section>`;
   actions.insertAdjacentHTML("beforeend", `<button type="button" class="catalog-pill-button" data-map-refresh>새로 확인</button>`);
   actions.querySelector("[data-map-refresh]").addEventListener("click", () => { clearCatalogCache(); void renderDetail(root, String(map.source_id)); });
-  mountStage(root, slot, portals, arrival);
+  const fallbackStage = art?.w > 0 && minimap?.w > 0 && minimap?.h > 0
+    ? mapStage(map, null, minimap, portals, spawns, monsters) : "";
+  mountStage(root, slot, portals, arrival, fallbackStage);
   void canReviewCatalog().then(allowed => {
     if (!allowed || !actions.isConnected || !slot.isConnected) return; // 다른 맵으로 넘어갔으면 버리기
     // 변경 이력·수정은 관리자만(이력 읽기는 sql/069 정책이 막는다).
@@ -152,9 +155,10 @@ function mapStage(map, art, minimap, portals, spawns, monsters) {
   const doors = portals.map((p, i) => {
     const pos = at(frame, Number(p.x), Number(p.y));
     const hidden = isHiddenPortal(p);
-    return `<button type="button" class="map-portal${hidden ? " is-hidden" : ""}" style="left:${pos.left}%;top:${pos.top}%" data-portal="${i}" data-portal-name="${escapeHtml(p.n)}" aria-label="${escapeHtml(portalLabel(p))}(으)로 이동${hidden ? " (숨은 포탈)" : ""}"><i aria-hidden="true"></i><span class="map-portal-tip">${hidden ? "숨은 포탈 · " : ""}→ ${escapeHtml(portalLabel(p))}</span></button>`;
+    const kind = hidden ? "hidden" : "normal", artFrame = portalFrame(kind);
+    return `<button type="button" class="map-portal${hidden ? " is-hidden" : ""}" style="left:${pos.left}%;top:${pos.top}%" data-portal="${i}" data-portal-art="${kind}" data-portal-name="${escapeHtml(p.n)}" aria-label="${escapeHtml(portalLabel(p))}(으)로 이동${hidden ? " (숨은 포탈)" : ""}"><i aria-hidden="true"><img src="${escapeHtml(artFrame.src)}" alt="" width="${artFrame.w}" height="${artFrame.h}" decoding="async" /></i><span class="map-portal-tip">${hidden ? "숨은 포탈 · " : ""}→ ${escapeHtml(portalLabel(p))}</span></button>`;
   }).join("");
-  return `<div class="map-stage-wrap" data-stage-wrap><div class="map-stage${full ? " is-full" : ""}" data-stage style="--ratio:${ratio}">${picture}<div class="map-stage-layer">${mobs}${doors}</div></div></div>`;
+  return `<div class="map-stage-wrap" data-stage-wrap><div class="map-stage${full ? " is-full" : ""}" data-stage data-frame-width="${escapeHtml(String(frame.w))}" style="--ratio:${ratio}">${picture}<div class="map-stage-layer">${mobs}${doors}</div></div></div>`;
 }
 
 function portalList(portals) {
@@ -165,7 +169,39 @@ function portalList(portals) {
   return `<nav class="map-exits ym-glass" aria-label="이동할 수 있는 맵"><h2>이동할 수 있는 맵</h2><div class="map-exit-chips">${[...seen.values()].map(({ p, i }, k) => `<button type="button" class="map-exit${isHiddenPortal(p) ? " is-hidden" : ""}" data-portal="${i}" style="--i:${k}"><i aria-hidden="true"></i><b>${escapeHtml(p.to_name ?? `맵 ${p.to}`)}</b>${p.to_street ? `<small>${escapeHtml(p.to_street)}</small>` : ""}</button>`).join("")}</div></nav>`;
 }
 
-// 무대 크기: 높이를 기준으로 가로 비율을 맞추고, 너무 좁으면 넓힌다. 넘치면 무대 안에서 스크롤.
+// 원본 프레임 크기에 같은 배율을 적용한다. 미니맵 좌표는 게임 픽셀이 아니므로 별도 공통 배율을 쓴다.
+function sizeMapMonsters(stage) {
+  const scale = stage.classList.contains("is-full")
+    ? stage.clientWidth / Number(stage.dataset.frameWidth) : 0.5;
+  if (!(scale > 0) || !Number.isFinite(scale)) return;
+  stage.querySelectorAll(".map-spawn img").forEach(image => {
+    if (!image.complete || image.naturalWidth <= 8 || image.naturalHeight <= 8) return;
+    // 보스 대표 그림·관리자가 이어 둔 그림은 실제 몬스터 프레임 크기로 볼 수 없다.
+    const native = /\/api\/[^/]+\/[^/]+\/mob\/\d+\/render\//i.test(image.src) && !image.classList.contains("is-fallback");
+    const factor = native ? scale : Math.min(1, 36 / Math.max(image.naturalWidth, image.naturalHeight));
+    const marker = image.closest(".map-spawn");
+    marker.style.setProperty("--mob-w", `${image.naturalWidth * factor}px`);
+    marker.style.setProperty("--mob-h", `${image.naturalHeight * factor}px`);
+  });
+}
+
+// 포탈은 이미지 아래쪽이 아니라 원본 origin을 게임 좌표에 맞춘다.
+function paintPortals(stage, elapsed = 0) {
+  if (!stage) return;
+  const scale = stage.classList.contains("is-full") ? stage.clientWidth / Number(stage.dataset.frameWidth) : 0.5;
+  if (!(scale > 0) || !Number.isFinite(scale)) return;
+  stage.querySelectorAll("[data-portal-art]").forEach(button => {
+    const frame = portalFrame(button.dataset.portalArt, elapsed);
+    const image = button.querySelector("img");
+    if (image.getAttribute("src") !== frame.src) image.src = frame.src;
+    button.style.width = `${frame.w * scale}px`;
+    button.style.height = `${frame.h * scale}px`;
+    button.style.transform = `translate(${-frame.ox * scale}px,${-frame.oy * scale}px)`;
+    button.style.transformOrigin = `${frame.ox * scale}px ${frame.oy * scale}px`;
+  });
+}
+
+// 무대 크기: 기본 높이와 가독성은 유지하되 가로 폭은 화면 안에 맞춘다. 긴 세로 맵은 안에서 스크롤.
 function fitStage(slot) {
   const wrap = slot.querySelector("[data-stage-wrap]"), stage = slot.querySelector("[data-stage]");
   if (!wrap || !stage) return;
@@ -173,9 +209,13 @@ function fitStage(slot) {
   // 높이를 먼저 정하고(PC 360px, 휴대폰 240px), 가로가 무대보다 좁으면 무대 폭에 맞춰 키운다(대신 세로 스크롤).
   const full = stage.classList.contains("is-full"); // 전체 그림은 조금 더 크게
   const height = innerWidth < 720 ? (full ? 260 : 240) : (full ? 440 : 360);
-  const width = Math.max(height * ratio, Math.min(wrap.clientWidth - 2, innerWidth < 720 ? 340 : 640));
+  const available = Math.max(1, wrap.clientWidth - 2);
+  // 가로로 긴 맵도 높이를 맞추느라 화면 밖으로 확대하지 않는다.
+  const width = Math.min(available, Math.max(height * ratio, Math.min(available, innerWidth < 720 ? 340 : 640)));
   stage.style.width = `${Math.round(width)}px`;
   stage.style.height = `${Math.round(width / ratio)}px`;
+  sizeMapMonsters(stage);
+  paintPortals(stage);
 }
 function centerOn(slot, element, smooth) {
   const wrap = slot.querySelector("[data-stage-wrap]");
@@ -184,8 +224,67 @@ function centerOn(slot, element, smooth) {
   wrap.scrollTo({ left: wrap.scrollLeft + r.left - box.left - box.width / 2 + r.width / 2, top: wrap.scrollTop + r.top - box.top - box.height / 2, behavior: smooth ? "smooth" : "auto" });
 }
 
-function mountStage(root, slot, portals, arrival) {
+function mountStage(root, slot, portals, arrival, fallbackStage = "") {
+  let canFallback = Boolean(fallbackStage);
+  function pictureFailed() {
+    if (!slot.isConnected) return;
+    const wrap = slot.querySelector("[data-stage-wrap]");
+    if (!wrap) return;
+    let note = slot.querySelector("[data-map-picture-notice]");
+    if (!note) {
+      note = document.createElement("p");
+      note.className = "hint";
+      note.dataset.mapPictureNotice = "";
+      note.setAttribute("role", "status");
+      wrap.after(note);
+    }
+    if (canFallback) {
+      canFallback = false;
+      wrap.outerHTML = fallbackStage;
+      note.textContent = "전체 맵 그림을 표시할 수 없어 미니맵으로 보여드립니다.";
+      fitStage(slot);
+    } else {
+      const stage = slot.querySelector("[data-stage]");
+      stage?.querySelector(".map-stage-layer")?.remove();
+      if (stage) { stage.style.width = "100%"; stage.style.height = "180px"; }
+      note.textContent = "맵 그림을 확인할 수 없어 위치 표시를 숨겼습니다. 아래 몬스터 목록과 이동 포탈은 이용할 수 있습니다.";
+    }
+  }
+  function validatePicture(image) {
+    if (!image.isConnected || !image.complete || !image.naturalWidth) return;
+    const stage = slot.querySelector("[data-stage]");
+    if (!stage) return;
+    const ratio = Number(stage.style.getPropertyValue("--ratio"));
+    const actual = image.naturalWidth / image.naturalHeight;
+    // 좌표 기준과 다른 비율의 그림을 억지로 늘리면 지형과 몬스터 위치가 어긋난다.
+    if (ratio > 0 && Math.abs(actual / ratio - 1) > 0.02) pictureFailed();
+  }
+  slot.addEventListener("error", event => {
+    // 공통 이미지 처리기가 다른 버전을 모두 시도한 뒤 교체한 경우에만 대체한다.
+    if (event.target.matches?.("img.catalog-map-image") && !event.target.isConnected) pictureFailed();
+  }, true);
+  slot.addEventListener("load", event => {
+    if (event.target.matches?.("img.catalog-map-image")) validatePicture(event.target);
+    if (event.target.matches?.(".map-spawn img")) {
+      const stage = slot.querySelector("[data-stage]");
+      if (stage) sizeMapMonsters(stage);
+    }
+  }, true);
   fitStage(slot);
+  const picture = slot.querySelector(".map-stage > img.catalog-map-image");
+  if (picture) validatePicture(picture);
+  else if (slot.querySelector(".map-stage > .catalog-image-fallback")) pictureFailed();
+  const kinds = new Set([...slot.querySelectorAll("[data-portal-art]")].map(button => button.dataset.portalArt));
+  for (const kind of kinds) for (const frame of PORTAL_ART[kind]) { const image = new Image(); image.src = frame.src; }
+  const started = performance.now();
+  let lastFrame = -1;
+  function animate(now) {
+    if (!slot.isConnected) return;
+    const step = Math.floor((now - started) / 50);
+    if (step !== lastFrame) { paintPortals(slot.querySelector("[data-stage]"), now - started); lastFrame = step; }
+    requestAnimationFrame(animate);
+  }
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) requestAnimationFrame(animate);
   const onResize = () => { if (!slot.isConnected) return removeEventListener("resize", onResize); fitStage(slot); };
   addEventListener("resize", onResize);
   // 포탈로 넘어왔으면 도착 포탈(이름이 같은 것, 없으면 가운데)에서 빛이 퍼진다.
