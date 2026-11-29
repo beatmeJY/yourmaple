@@ -3,6 +3,7 @@
 // price·npc·map: 일반 상점 중 가장 싼 곳. myo: 묘묘 상점(루디브리엄 고양이 상점) 가격, 안 팔면 없음.
 // 가격은 공개 상점 자료와 사용자 캡처(묘묘·캄퐁 마을, 2026-11-28)를 그대로 옮겼다.
 // 회복량은 공용 도감 효과 문구 기준. unsure = 도감에 없어 해외판 게임 자료 값을 쓴 것(메이플랜드 확인 필요).
+// 엘릭서 3종(2026-11-29 사용자 요청)은 상점에서 팔지 않아 price 가 없다. 거래소 가격을 적어야 순위·세팅에 들어간다(market: true).
 // 회복이 아니라 능력치만 올리는 음식(나시 르막·로티 프라타·꾸이·사이다·명사수의 물약)은 넣지 않는다.
 
 const MALAYSIA = { npc: "캄퐁 마을 상점", map: "말레이시아", malaysia: true };
@@ -72,6 +73,9 @@ export const POTIONS = [
   { id: 2001000, name: "수박", hp: 1000, mp: 1000, price: 3040, npc: "페퍼", map: "지구방위본부", myo: 3040 },
   { id: 2002022, name: "인삼 원액", hpPct: 40, hpCap: 4000, mpPct: 40, mpCap: 4000, price: 10000, npc: "미키", map: "뉴리프시티" },
   { id: 2002023, name: "진저 에일", hpPct: 75, hpCap: 7500, mpPct: 75, mpCap: 7500, price: 18750, npc: "미키", map: "뉴리프시티" },
+  { id: 2000004, name: "엘릭서", hpPct: 50, hpCap: 49999, mpPct: 50, mpCap: 49999, market: true },
+  { id: 2000005, name: "파워 엘릭서", hpPct: 100, hpCap: 99999, mpPct: 100, mpCap: 99999, market: true },
+  { id: 2002015, name: "엘팜 엘릭서", hpPct: 90, hpCap: 9000, mpPct: 90, mpCap: 9000, market: true, extra: "15분간 공격력 +2 · 방어력 +40" },
   { id: 2022195, name: "메이플에이드", hpPct: 90, hpCap: 9000, mpPct: 80, mpCap: 8000, price: 20000, npc: "미키", map: "뉴리프시티", extra: "30분간 공격력 +1" },
 ];
 

@@ -88,7 +88,7 @@ function seed() {
     catalog_monster_drops: [],
     hunts: [], level_exp: [], quests: [], character_quests: [], quest_notes: [], monsters: [], links: [],
     trades: [],
-    maker_gem_prices: [], maker_reverse_prices: [], enhance_profiles: [], account_deletions: [], meso_point_rates: [],
+    maker_gem_prices: [], maker_reverse_prices: [], enhance_profiles: [], account_deletions: [], meso_point_rates: [], potion_market_prices: [],
   };
 }
 
