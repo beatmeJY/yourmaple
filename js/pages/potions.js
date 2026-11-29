@@ -23,7 +23,6 @@ const TABS = [
   { id: "mp", label: "MP", hint: "MP 1 회복에 드는 메소" },
   { id: "both", label: "HP·MP 함께", hint: "HP+MP 1 회복에 드는 메소" },
 ];
-const UNIT = 10000;
 // 회복량 버튼(2026-11-29 사용자 요청): 너무 적게 회복하는 물약은 의미가 없어 기준 이상만 본다. 0 = 전체.
 // HP·MP 함께 탭은 HP 기준을 HP·MP 각각에 쓴다.
 const MIN_STEPS = {
@@ -31,10 +30,20 @@ const MIN_STEPS = {
   mp: [0, 300, 1000, 2000, 4000, 5000, 8000],
 };
 const DEFAULT_MIN = 300;
+// 직접 적은 최소 회복량(버튼에 없는 값): 1 ~ 99,999
+const isCustomMin = (value) => Number.isInteger(value) && value > 0 && value < 100000;
 const stepsOf = (tab) => (tab === "mp" ? MIN_STEPS.mp : MIN_STEPS.hp);
-const stepLabel = (value) => (value === 0 ? "전체보기" : value >= 10000 ? `${value / 10000}만` : value >= 1000 ? `${(value / 1000).toLocaleString("ko-KR")}천` : String(value));
-// 목표 HP 빠른 입력: 파풀라투스 피해가 4천 미만, 분리 뒤 5천 미만(사용자 값)
-const TARGET_PRESETS = { hp: [{ value: 4000, label: "파풀라투스", sub: "4,000" }, { value: 5000, label: "분리 후", sub: "5,000" }], mp: [] };
+const stepLabel = (value) => (value === 0 ? "전체" : value >= 10000 ? `${value / 10000}만` : value >= 1000 ? `${(value / 1000).toLocaleString("ko-KR")}천` : String(value));
+// 목표 HP 빠른 입력: 보스 그림 + 피격 피해(사용자 값). 이 피해 미만이면 맞아도 HP 1 이상이 남게 맞춘다.
+// 2026-11-29 사용자 요청: 파풀라투스 4천·분리 후 5천, 피아누스 왼쪽 4천·오른쪽 5천. 처음엔 아무것도 고르지 않는다.
+// fallback: 게임 그림 서버를 못 쓰면 대신 보여 줄 사이트 그림, flip: 좌우 뒤집기
+const MOB_ART = (id) => `https://maplestory.io/api/GMS/83/mob/${id}/render/stand`;
+const BOSS_PRESETS = [
+  { value: 4000, name: "파풀라투스", src: "img/papulatus.png" },
+  { value: 5000, name: "파풀라투스 분리 후", src: MOB_ART(8500002), fallback: "img/papulatus.png" },
+  { value: 4000, name: "피아누스 왼쪽", src: "img/pianus.png" },
+  { value: 5000, name: "피아누스 오른쪽", src: MOB_ART(8520000), fallback: "img/pianus.png", fallbackFlip: true },
+];
 const SOURCE_NAME = { shop: "상점", myo: "묘묘", market: "거래소" };
 
 function readJson(key) {
@@ -83,7 +92,6 @@ function badges(potion) {
     list.push(`<span class="pt-badge is-pct">${escapeHtml(same ? `HP·MP ${potion.hpPct}%` : [potion.hpPct && `HP ${potion.hpPct}%`, potion.mpPct && `MP ${potion.mpPct}%`].filter(Boolean).join(" · "))}</span>`);
   }
   if (potion.extra) list.push(`<span class="pt-badge is-extra">${escapeHtml(potion.extra)}</span>`);
-  if (potion.unsure) list.push('<span class="pt-badge is-unsure" title="회복량을 해외판 게임 자료로 넣었어요. 메이플랜드 값은 확인이 필요해요.">회복량 확인 필요</span>');
   return list.join("");
 }
 
@@ -91,7 +99,6 @@ const sourceMark = (source) => (source === "myo" ? '<em class="pt-myo-mark">(묘
 const nameWithMark = (row) => `${escapeHtml(row.potion.name)}${sourceMark(row.source)}`;
 // 1당 메소: 1 근처에서 순위가 갈리므로 소수 셋째 자리까지(1.006 · 1.009 · 1.010)
 const perOne = (row) => row.perUnit.toLocaleString("ko-KR", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
-const costText = (row) => formatCount(Math.round(row.perUnit * UNIT));
 // 상점 NPC 얼굴 동그라미: 그림에서 얼굴 부분만 보이게 잘라 담는다(그림을 못 받으면 이름 첫 글자)
 const MYO_SHOP = { npc: "묘묘", map: "루디브리엄 고양이 상점" };
 function npcFace(name, where = "", extra = "") {
@@ -104,7 +111,8 @@ function npcFace(name, where = "", extra = "") {
 }
 // 실제로 쓴 가격의 NPC(거래소면 없음)
 const usedNpc = (potion, source) => (source === "shop" ? npcFace(potion.npc, potion.map, " is-badge") : source === "myo" ? npcFace(MYO_SHOP.npc, MYO_SHOP.map, " is-badge") : "");
-const icon = (potion, size) => `<img class="pt-icon" src="${escapeHtml(potionIcon(potion))}" alt="" width="${size}" height="${size}" loading="lazy" />`;
+// hover = true 면 마우스를 대면 회복량·가격·파는 곳 말풍선(2026-11-29 사용자 요청). 자세히 창 큰 그림은 false.
+const icon = (potion, size, hover = true) => `<img class="pt-icon" src="${escapeHtml(potionIcon(potion))}" alt="" width="${size}" height="${size}" loading="lazy"${hover ? ` data-ptip="${potion.id}"` : ""} />`;
 
 // 2026-11-29 v2 디자인(사용자 디자인, 기능은 그대로): 히어로 큰 물약·구슬 탭 3개·조건판·펫 세팅 한 줄·상위 5개 보상 카드·6위부터 줄·거래소 카드·물약 자세히 창.
 // 디자인의 색 병 그림 대신 실제 아이템 그림을 쓴다(사용자 결정: HP 빨간 포션·MP 파란 포션·함께 수박, 펫 세팅은 허스키).
@@ -113,10 +121,16 @@ const HERO = {
   mp: { id: 2000003, kick: "POTION EFFICIENCY · MP", t1: "MP 물약", ribbon: "회복 1에 드는 메소, 작을수록 이득!" },
   both: { id: 2001000, kick: "POTION EFFICIENCY · HP+MP", t1: "HP·MP 함께", ribbon: "HP+MP 1 회복에 드는 메소, 작을수록 이득!" },
 };
-const ORB_GLYPH = { hp: "HP", mp: "MP", both: "H+M" };
 const HUSKY = "https://maplestory.io/api/GMS/83/pet/5000006/render/stand0";
-const PODIUM = 5;
+// 카드로 보여 줄 순위 수: PC 10개, 좁은 화면(모바일)은 1위만 카드로 두고 나머지는 줄 목록(2026-11-29 사용자 요청)
+const PODIUM_WIDE = 10;
+const PODIUM_NARROW = 1;
+const NARROW = 760;
+// 1당 메소가 무슨 값인지 처음 보는 사람도 알게 붙이는 이름
+const PER_LABEL = { hp: "HP 1 회복당", mp: "MP 1 회복당", both: "HP+MP 1 회복당" };
 const LIST_FOLD = 5;
+// 거래소 칸 왼쪽 작은 저울(2026-11-29 사용자 요청: 노란 꼬리표 대신 아이콘+흐린 금색 글자)
+const SCALE_SVG = '<svg class="pt-scale" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M7 21h10M5 7h14M5 7l-3 7a3.5 3.5 0 0 0 6 0zM19 7l-3 7a3.5 3.5 0 0 0 6 0z"/></svg>';
 const LOCK_SVG = '<svg class="pt-lock" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><rect x="4.5" y="11" width="15" height="10" rx="3" fill="#ffd75e" stroke="#8a5a00" stroke-width="1.5"/><circle cx="12" cy="16" r="1.7" fill="#8a5a00"/></svg>';
 
 // 이 탭에서 회복하는 물약인지(거래소 카드용)
@@ -138,17 +152,16 @@ const coin = '<i class="pt-coin" aria-hidden="true"></i>';
 
 function loot(row, index, tab, market) {
   const { potion } = row;
+  // 카드에는 회복량·1당 메소·개당 가격만. 파는 마을·NPC는 카드를 누르면 자세히 창에서 보여 준다.
   return `
-    <article class="pt-loot is-g${index + 1}" style="--i:${index}">
+    <article class="pt-loot is-g${Math.min(index + 1, 4)}" style="--i:${index}" data-detail="${potion.id}">
       ${index === 0 ? '<span class="pt-rays" aria-hidden="true"></span>' : ""}
       <span class="pt-rib">${row.rank}위</span>
       <span class="pt-lslot">${icon(potion, 44)}${usedNpc(potion, row.source)}</span>
-      <h3><button type="button" class="pt-nmb" data-detail="${potion.id}" aria-label="${escapeHtml(potion.name)}, ${row.rank}위, 회복 1당 ${perOne(row)}메소 · 자세히 보기">${nameWithMark(row)}</button></h3>
+      <h3><button type="button" class="pt-nmb" data-detail="${potion.id}" aria-label="${escapeHtml(potion.name)}, ${row.rank}위, ${PER_LABEL[tab]} ${perOne(row)}메소 · 파는 곳 보기">${nameWithMark(row)}</button></h3>
       <span class="pt-lsub">${recoverText(row, tab)}</span>
-      <span class="pt-lnum"><b>${perOne(row)}</b><small>메소 / 회복 1</small></span>
+      <span class="pt-lnum"><small>${PER_LABEL[tab]}</small><b>${perOne(row)}</b><small>메소</small></span>
       <span class="pt-lfoot">${coin}${formatCount(row.price)}${srcChip(row.source)}</span>
-      <span class="pt-lw">1만 회복 ${costText(row)}메소 · ${escapeHtml(whereOf(row))}</span>
-      ${potion.unsure ? '<span class="pt-badge is-unsure" title="회복량을 해외판 게임 자료로 넣었어요. 메이플랜드 값은 확인이 필요해요.">회복량 확인 필요</span>' : ""}
       ${market}
     </article>`;
 }
@@ -159,15 +172,20 @@ export function render(root) {
     tab: TABS.some((tab) => tab.id === stored.tab) ? stored.tab : "hp",
     // 2026-11-29 사용자 요청: 묘묘 상점은 기본 켜짐, 최소 회복량은 기본 300 이상.
     // 예전 저장값(v 없음)은 고르지 않아도 꺼짐·전체가 저장됐으므로 무시하고, 새로 고른 값만 기억한다.
-    useMyo: stored.v === 2 ? stored.useMyo !== false : true,
+    useMyo: stored.v >= 2 ? stored.useMyo !== false : true,
     maxHp: readMax(stored.maxHp),
     maxMp: readMax(stored.maxMp),
-    min: Object.fromEntries(TABS.map((tab) => [tab.id, stored.v === 2 && stepsOf(tab.id).includes(stored.min?.[tab.id]) ? stored.min[tab.id] : DEFAULT_MIN])),
+    min: Object.fromEntries(TABS.map((tab) => [tab.id, stored.v >= 2 && (stepsOf(tab.id).includes(stored.min?.[tab.id]) || isCustomMin(stored.min?.[tab.id])) ? stored.min[tab.id] : DEFAULT_MIN])),
     planKind: stored.planKind === "mp" ? "mp" : "hp",
-    target: { hp: readMax(stored.target?.hp) ?? 4000, mp: readMax(stored.target?.mp) },
-    // 아슬한 세팅 답: { hp: { safe: { key, answer }, value: … }, mp: … }
-    risk: { hp: { ...(stored.risk?.hp ?? {}) }, mp: { ...(stored.risk?.mp ?? {}) } },
-    // 화면에서만: 6위부터 전부 펼침, 거래소 카드 전부 보기
+    // 목표는 v 3부터 기억한다(예전엔 고르지 않아도 4000이 저장돼 파풀라투스가 눌린 채로 열렸다).
+    target: stored.v === 3 ? { hp: readMax(stored.target?.hp), mp: readMax(stored.target?.mp) } : { hp: null, mp: null },
+    // 고른 보스(같은 피해 보스가 둘이라 값만으로는 못 가림)
+    boss: stored.v === 3 && Number.isInteger(stored.boss) ? stored.boss : null,
+    // 고른 세팅(없으면 가장 싼 것): { hp: "퍼센트:물약:개수", mp: … }
+    // 한 번에 위험 시작 값 이상 맞는지 라디오(true = 아니요·더 싸게, 기본): { hp: true|false, mp: … }
+    brave: { hp: stored.brave?.hp !== false, mp: stored.brave?.mp !== false },
+    pick: { hp: typeof stored.pick?.hp === "string" ? stored.pick.hp : null, mp: typeof stored.pick?.mp === "string" ? stored.pick.mp : null },
+    // 화면에서만: 카드 아래 목록 전부 펼침, 거래소 카드 전부 보기
     listAll: false,
     marketAll: false,
   };
@@ -188,39 +206,31 @@ export function render(root) {
           <p class="pt-kick" data-kick></p>
           <h1><span data-t1></span><span>가성비 순위</span></h1>
           <p class="pt-ribbon" data-ribbon></p>
-          <div class="pt-stats" data-stats></div>
         </div>
         <button type="button" class="pt-hpot" data-hpot aria-label="물약 흔들기">
           <span class="pt-hglow" aria-hidden="true"></span><span class="pt-ped" aria-hidden="true"></span>
           <span class="pt-hbot" data-hbot aria-hidden="true"><img data-hero-img src="${escapeHtml(potionIcon({ id: HERO[state.tab].id }))}" alt="" decoding="async" /></span>
           <i class="pt-tw is-1" aria-hidden="true"></i><i class="pt-tw is-2" aria-hidden="true"></i><i class="pt-tw is-3" aria-hidden="true"></i>
         </button>
+        <!-- 순위 조건(2026-11-29 사용자 요청): 따로 판 없이 머리말 아래 알약 한 줄. 최대 HP·MP는 내 캐릭터 값이라 펫 세팅으로 옮김 -->
+        <div class="pt-bar" role="group" aria-label="순위 보기 조건">
+          <div class="pt-pill pt-mins" role="radiogroup" aria-labelledby="pt-min-title" data-min-sub>
+            <span class="pt-pill-l" id="pt-min-title">최소 회복</span>
+            <span class="pt-minkeys" data-min-chips></span>
+            <label class="pt-mkin" data-min-custom-box><input data-min-custom inputmode="numeric" autocomplete="off" placeholder="직접" aria-label="최소 회복량 직접 적기" /><span data-min-custom-unit>이상</span></label>
+          </div>
+          <button type="button" class="pt-pill pt-myo" data-myo role="switch" aria-checked="${state.useMyo}" title="더 싸면 묘묘 상점 가격으로 계산해요"><span class="pt-pill-l">묘묘</span><b data-myo-thumb></b></button>
+        </div>
       </header>
 
       <section class="pt-tray" role="tablist" aria-label="회복 종류">
         ${TABS.map((tab) => `<button type="button" role="tab" class="pt-orb is-${tab.id}" data-tab="${tab.id}" aria-selected="${tab.id === state.tab}">
-          <span class="pt-og" aria-hidden="true"><span class="pt-lq"><i class="pt-w1"></i><i class="pt-w2"></i></span><span class="pt-shn"></span><b class="pt-gl">${ORB_GLYPH[tab.id]}</b></span>
+          <span class="pt-og" aria-hidden="true"><span class="pt-lq"><i class="pt-w1"></i><i class="pt-w2"></i></span><span class="pt-shn"></span><img class="pt-gi" src="${escapeHtml(potionIcon({ id: HERO[tab.id].id }))}" alt="" width="56" height="56" decoding="async" /></span>
           <span class="pt-ol">${tab.label}</span>
           <em class="pt-oc" data-tab-count="${tab.id}"></em>
         </button>`).join("")}
       </section>
 
-      <section class="pt-panel pt-cond" aria-label="순위 보기 조건">
-        <div class="pt-prow">
-          <div class="pt-plab" id="pt-min-title"><b>최소 회복량</b><small data-min-sub></small></div>
-          <div class="pt-keys" role="radiogroup" aria-labelledby="pt-min-title" data-min-chips></div>
-        </div>
-        <div class="pt-prow">
-          <button type="button" class="pt-lever" data-myo role="switch" aria-checked="${state.useMyo}">
-            <span class="pt-trackl" aria-hidden="true"><i class="pt-thumb" data-myo-thumb></i></span>
-            <span class="pt-lt"><b>묘묘 상점 켜기</b><small>더 싸면 묘묘 가격으로 계산해요</small></span>
-          </button>
-          <div class="pt-maxs">
-            <label class="pt-gf"><i class="is-hp">최대 HP</i><input data-max="hp" inputmode="numeric" autocomplete="off" placeholder="예: 10000" value="${state.maxHp ?? ""}" aria-label="내 최대 HP" /></label>
-            <label class="pt-gf"><i class="is-mp">최대 MP</i><input data-max="mp" inputmode="numeric" autocomplete="off" placeholder="예: 12000" value="${state.maxMp ?? ""}" aria-label="내 최대 MP" /></label>
-          </div>
-        </div>
-      </section>
 
       <h2 class="pt-sech"><img class="pt-sech-pet" src="${HUSKY}" alt="" width="41" height="37" decoding="async" />펫 물약 세팅 <small>맞아도 안 죽는 가장 싼 세팅</small></h2>
       <section class="pt-pet" aria-label="펫 물약 세팅" data-plan-kind="${state.planKind}">
@@ -233,13 +243,19 @@ export function render(root) {
             </div>
           </div>
           <div class="pt-prow">
-            <div class="pt-plab"><b data-pet-max-label>내 최대 HP</b></div>
-            <label class="pt-gf"><i data-pet-max-chip class="is-hp">최대 HP</i><input data-max="${state.planKind}" data-pet-max inputmode="numeric" autocomplete="off" placeholder="예: 10000" aria-label="내 최대 HP" /></label>
+            <div class="pt-plab"><b>내 최대치</b></div>
+            <div class="pt-maxes">
+              <label class="pt-gf pt-gf-max is-hp"><i class="is-hp">HP</i><input data-max="hp" inputmode="numeric" autocomplete="off" placeholder="10000" aria-label="내 최대 HP" /></label>
+              <label class="pt-gf pt-gf-max is-mp"><i class="is-mp">MP</i><input data-max="mp" inputmode="numeric" autocomplete="off" placeholder="12000" aria-label="내 최대 MP" /></label>
+            </div>
           </div>
           <div class="pt-prow">
             <div class="pt-plab"><b data-target-label>목표 HP</b></div>
             <label class="pt-gf"><i class="is-target">목표</i><input data-target inputmode="numeric" autocomplete="off" placeholder="예: 4000" aria-label="목표 HP" /></label>
-            <div class="pt-keys" data-presets></div>
+          </div>
+          <div class="pt-prow pt-boss-row" data-boss-row>
+            <div class="pt-plab"><b>보스 피격으로 고르기</b></div>
+            <div class="pt-bosses" role="group" aria-label="보스 피격 피해로 목표 HP 고르기" data-presets></div>
           </div>
         </div>
         <div class="pt-plan-out" data-plan aria-live="polite"></div>
@@ -249,8 +265,8 @@ export function render(root) {
       <p class="pt-legend" data-legend></p>
       <section class="pt-pod" data-podium aria-label="효율 상위 5개"></section>
       <div class="pt-rest" data-rest>
-        <h2 class="pt-sech">6위부터 <small>회복 1당 메소가 작을수록 위</small></h2>
-        <ol class="pt-list" data-list aria-label="6위부터 물약 순위"></ol>
+        <h2 class="pt-sech"><span data-rest-title>11위부터</span> <small>회복 1당 메소가 작을수록 위</small></h2>
+        <ol class="pt-list" data-list aria-label="나머지 물약 순위"></ol>
         <button type="button" class="pt-b3 pt-more" data-list-more></button>
       </div>
       <p class="pt-note" data-hidden-note hidden></p>
@@ -277,6 +293,19 @@ export function render(root) {
   const list = root.querySelector("[data-list]");
   const dialog = root.querySelector("[data-market-dialog]");
   const detail = root.querySelector("[data-detail-dialog]");
+  // 화면 폭이 좁은지(모바일)에 따라 카드 수가 바뀌므로, 경계를 넘을 때만 다시 그린다
+  const pageEl = root.querySelector(".pt-page");
+  let narrow = pageEl.clientWidth <= NARROW;
+  const podiumSize = () => (narrow ? PODIUM_NARROW : PODIUM_WIDE);
+  const resizeWatch = new ResizeObserver(() => {
+    if (!root.isConnected) return resizeWatch.disconnect();
+    const now = pageEl.clientWidth <= NARROW;
+    if (now !== narrow) {
+      narrow = now;
+      paint();
+    }
+  });
+  resizeWatch.observe(pageEl);
   const max = () => ({ hp: state.maxHp, mp: state.maxMp });
   const historyOf = (id) => history.filter((row) => Number(row.item_id) === id);
 
@@ -285,8 +314,9 @@ export function render(root) {
     const value = markets[potion.id];
     const count = useLocal ? 0 : historyOf(potion.id).length;
     return `<label class="pt-gf is-market${used ? " is-used" : ""}${value ? "" : " is-empty"}">
-      <i class="is-market">거래소</i>
+      <i class="is-market" aria-hidden="true">${SCALE_SVG}<span>거래소</span></i>
       <input data-market="${potion.id}" inputmode="numeric" autocomplete="off" value="${value ? formatCount(value) : ""}" placeholder="${placeholder}" aria-label="${escapeHtml(potion.name)} 거래소 가격(개당 메소)" />
+      <span class="pt-gf-unit" aria-hidden="true">메소</span>
       ${count ? `<button type="button" class="pt-market-log" data-market-log="${potion.id}" aria-label="${escapeHtml(potion.name)} 거래소 가격 기록 ${count}개">기록 ${count}</button>` : ""}
     </label>`;
   }
@@ -294,15 +324,15 @@ export function render(root) {
   function rowHtml(row, tab, index) {
     const { potion } = row;
     return `
-    <li class="pt-shop${potion.malaysia ? " is-malaysia" : ""}" style="--i:${Math.min(index, 20)}; --ratio:${Math.max(6, row.ratio * 100).toFixed(1)}%">
-      <span class="pt-rkb" aria-label="${row.rank}위">${row.rank}</span>
+    <li class="pt-shop${potion.malaysia ? " is-malaysia" : ""}" style="--i:${Math.min(index, 20)}; --ratio:${(row.ratio * 100).toFixed(1)}%">
+      <span class="pt-rkb" aria-label="${row.rank}위"><b>${row.rank}</b><small>위</small></span>
       <span class="pt-slot">${icon(potion, 36)}</span>
-      <button type="button" class="pt-info" data-detail="${potion.id}" aria-label="${escapeHtml(potion.name)}, ${row.rank}위, 회복 1당 ${perOne(row)}메소 · 자세히 보기">
+      <button type="button" class="pt-info" data-detail="${potion.id}" aria-label="${escapeHtml(potion.name)}, ${row.rank}위, ${PER_LABEL[tab]} ${perOne(row)}메소 · 파는 곳 보기">
         <b>${nameWithMark(row)}</b>
         <small>${recoverText(row, tab)}${badges(potion)}</small>
       </button>
       <span class="pt-cost">${usedNpc(potion, row.source)}${coin}<b>${formatCount(row.price)}</b>${srcChip(row.source)}</span>
-      <span class="pt-gauge"><span class="pt-seg" aria-hidden="true"><i></i></span><b>${perOne(row)}</b><small>1만 ${costText(row)}</small></span>
+      <span class="pt-gauge"><span class="pt-seg" aria-hidden="true"><i></i></span><b>${perOne(row)}</b><small>${PER_LABEL[tab]} 메소</small></span>
       ${marketField(potion, row.source === "market")}
     </li>`;
   }
@@ -326,25 +356,25 @@ export function render(root) {
     body.innerHTML = `
       <button type="button" class="pt-b3 pt-mx" data-detail-close aria-label="닫기"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       <div class="pt-mh">
-        <div class="pt-mart"><span class="pt-sparks" aria-hidden="true">${SPARKS}</span>${icon(potion, 44)}</div>
+        <div class="pt-mart"><span class="pt-sparks" aria-hidden="true">${SPARKS}</span>${icon(potion, 44, false)}</div>
         <div>
-          <p class="pt-kk">${row.rank}위 · ${escapeHtml(whereOf(row))}</p>
+          <p class="pt-kk">${row.rank}위</p>
           <h2 id="pt-detail-title">${nameWithMark(row)}</h2>
           <span class="pt-msub">${recoverText(row, state.tab)}</span>
           <span class="pt-badges">${badges(potion)}</span>
         </div>
       </div>
+      <p class="pt-where">${row.source === "market" ? "" : npcFace(row.source === "myo" ? MYO_SHOP.npc : potion.npc, row.source === "myo" ? MYO_SHOP.map : potion.map)}<span><small>${row.source === "market" ? "사는 곳" : "파는 곳"}</small><b>${escapeHtml(whereOf(row))}</b></span></p>
       <div class="pt-sts">
-        <div class="pt-stb is-hi"><small>회복 1당</small><b>${perOne(row)}</b><small>메소</small></div>
+        <div class="pt-stb is-hi"><small>${PER_LABEL[state.tab]}</small><b>${perOne(row)}</b><small>메소</small></div>
         <div class="pt-stb"><small>개당 가격</small><b>${formatCount(row.price)}</b><small>${SOURCE_NAME[row.source]}</small></div>
-        <div class="pt-stb"><small>1만 회복</small><b>${costText(row)}</b><small>메소</small></div>
       </div>
       <div class="pt-cmps">
         <p class="pt-plab"><b>어디서 사면 싸요?</b></p>
         ${opts.map((opt) => `<div class="pt-cmp${opt.key === row.source ? " is-best" : ""}${opt.key === "myo" && !state.useMyo ? " is-off" : ""}">
           <span class="pt-cmp-who">${opt.who}<b>${SOURCE_NAME[opt.key]}</b></span>
           <span class="pt-tk" aria-hidden="true"><i style="width:${Math.max(8, Math.round((opt.price / top) * 100))}%"></i></span>
-          <span class="pt-cmp-num"><b>${formatCount(opt.price)}</b><small>1만 회복 ${formatCount(Math.round((opt.price / row.recover) * UNIT))}</small></span>
+          <span class="pt-cmp-num"><b>${formatCount(opt.price)}</b><small>1당 ${(opt.price / row.recover).toLocaleString("ko-KR", { minimumFractionDigits: 3, maximumFractionDigits: 3 })}</small></span>
           <small class="pt-cmp-where">${escapeHtml(opt.where)}</small>
         </div>`).join("")}
       </div>
@@ -361,60 +391,35 @@ export function render(root) {
   }
 
   // ── 펫 물약 세팅 ──────────────────────────────────────
-  // 아슬한 세팅(%를 낮춰야 딱 맞는 더 싼 물약)은 쓸지 사용자에게 묻는다. 답은 그 상황(% + 물약)에만 기억한다.
-  const riskKey = (option) => `${option.percent}:${option.potion.id}:${option.count}`;
-  function riskAnswer(slot, risky) {
-    const saved = state.risk[state.planKind]?.[slot];
-    return risky && saved?.key === riskKey(risky) ? saved.answer : null;
-  }
+  // 세팅 고르기: 안전(1회)·가성비(2회) 중 싼 것이 먼저 골라진다. 고른 것은 그 상황(% + 물약 + 개수)에만 기억한다.
+  const optionKey = (option) => `${option.percent}:${option.potion.id}:${option.count}`;
 
-  function optionBody(pick, unit, note) {
-    return `
-      <div class="pt-slots">
-        ${Array.from({ length: pick.count }, (_, index) => `<span class="pt-slot">${icon(pick.potion, 32)}${index === 0 ? usedNpc(pick.potion, pick.source) : ""}</span>`).join("")}
-        <b class="pt-qty">×${pick.count}</b>
-        <span class="pt-set-name"><strong>${escapeHtml(pick.potion.name)}${sourceMark(pick.source)}</strong><small>${unit} ${formatCount(pick.recover)}${pick.count > 1 ? ` × ${pick.count} = ${formatCount(pick.recover * pick.count)}` : ""} · 개당 ${formatCount(pick.price)}</small></span>
-      </div>
-      <span class="pt-set-pct${pick.danger ? " is-risky" : ""}"><b>${pick.percent.toLocaleString("ko-KR")}%</b> 세팅 · ${unit} ${formatCount(pick.keep)} 아래면 먹음</span>
-      <span class="pt-set-cost">${coin}<b>${formatCount(pick.cost)}</b><small>메소 / 피격 1번</small></span>
-      <p class="pt-set-note">${note}</p>
-      ${pick.danger ? `<p class="pt-set-danger"><b>${unit} ${formatCount(pick.danger[0])}~${formatCount(pick.danger[1])}</b>일 때는 펫이 물약을 안 먹어요. 이때 ${formatCount(pick.danger[1] + 1)} 미만 피해를 맞으면 죽을 수 있어요.</p>` : ""}
-      ${pick.potion.unsure ? '<p class="pt-set-warn">회복량을 해외판 자료로 넣은 물약이에요. 게임에서 회복량을 한 번 확인해 주세요.</p>' : ""}`;
-  }
+  // 도움말: ? 동그라미에 마우스를 올리거나 눌러 초점을 주면 설명 말풍선(2026-11-29 사용자 요청: 큰 설명 글 대신)
+  const tip = (html, label = "도움말") =>
+    `<span class="pt-tip" tabindex="0" role="note" aria-label="${escapeHtml(label)}"><i aria-hidden="true">?</i><span class="pt-tip-box">${html}</span></span>`;
 
-  // 질문: 더 싼 아슬한 물약을 쓸지
-  function riskQuestion(slot, { fit, risky }, answer, plan) {
-    if (!risky) return "";
-    const unit = state.planKind.toUpperCase();
-    const name = escapeHtml(risky.potion.name);
-    const amount = formatCount(risky.recover * risky.count);
-    if (answer) {
-      const text = answer === "yes" ? `${risky.percent}% 세팅 · ${name}${risky.count > 1 ? ` ×${risky.count}` : ""} 사용 중이에요. 위험 구간을 조심하세요.` : fit ? `${plan.percent}%에 딱 맞는 다른 물약을 쓰는 중이에요.` : "아슬한 세팅은 쓰지 않기로 했어요.";
-      return `<p class="pt-ask-done">${text} <button type="button" class="pt-ask-reset" data-risk="${slot}" data-answer="reset">다시 고르기</button></p>`;
-    }
-    return `<div class="pt-ask" role="group" aria-label="아슬한 세팅을 쓸지 고르기">
-      <p class="pt-ask-lead"><b>더 싼 방법이 있어요</b> · ${name}${risky.count > 1 ? ` ×${risky.count}` : ""} ${formatCount(risky.cost)}메소</p>
-      <p class="pt-ask-copy">${plan.percent}%(${unit} ${formatCount(plan.keep)} 아래면 먹음)에선 ${name}${risky.count > 1 ? ` ${risky.count}개` : ""}(${unit} ${amount} 회복)으로는 조금 모자라 <b>한 번 더 먹을 수 있어요</b>(손해). ${risky.percent}%로 낮추면 한 번에 채우지만, <b>${unit} ${formatCount(risky.danger[0])}~${formatCount(risky.danger[1])}</b>일 때는 펫이 물약을 안 먹어서 ${formatCount(risky.danger[1] + 1)} 미만 피해에 죽을 수 있어요.</p>
-      <p class="pt-ask-q">이 체력에서도 안 죽을 자신 있나요?</p>
-      <div class="pt-ask-buttons">
-        <button type="button" class="pt-ask-yes" data-risk="${slot}" data-answer="yes"><b>자신 있어요</b><small>${risky.percent}% + ${name}</small></button>
-        <button type="button" class="pt-ask-no" data-risk="${slot}" data-answer="no"><b>다른 물약 쓸래요</b><small>${fit ? `${plan.percent}% + ${escapeHtml(fit.potion.name)}` : "안전하게 두기"}</small></button>
-      </div>
-    </div>`;
-  }
-
-  function optionCard(slot, pair, shown, win, plan, labels) {
-    const answer = riskAnswer(slot, pair.risky);
-    const question = riskQuestion(slot, pair, answer, plan);
-    const unit = state.planKind.toUpperCase();
-    const head = `<h3>${labels.tag}${shown?.danger ? '<em class="pt-set-flag is-risky">아슬</em>' : ""}</h3><span class="pt-set-desc">${labels.desc}</span>`;
-    if (!shown) return `<article class="pt-set is-${slot} is-none">${head}<p class="pt-set-note">${labels.none}</p>${question}</article>`;
-    return `<article class="pt-set is-${slot}${win ? " is-win" : ""}${shown.danger ? " is-risky" : ""}">
-      ${win ? '<span class="pt-recm">추천!</span>' : ""}
-      ${head}
-      ${optionBody(shown, unit, shown.danger ? labels.riskyNote : labels.note)}
-      ${question}
-    </article>`;
+  // 세팅 한 줄(버튼): 물약 ×개수 · % · 펫이 먹는 HP(아슬하면 위험 구간) · 피격 1번 비용
+  // shownPercent = 가운데 칸에 보이는 %. 줄의 %·먹는 HP는 가운데 칸 공통 정보라 줄에는 총 회복량을 쓰고,
+  // 그 줄만 %가 다를 때(아슬한 세팅)만 %를 덧붙인다(2026-11-29 사용자 요청).
+  function optionRow(option, index, picked, unit, shownPercent) {
+    const key = optionKey(option);
+    const on = key === picked;
+    const name = `${escapeHtml(option.potion.name)}${option.count > 1 ? ` ×${option.count}` : ""}`;
+    const total = `<span>${option.count}개 먹으면 <b>${unit} ${formatCount(option.recover * option.count)}</b> 회복</span>`;
+    const own = option.percent !== shownPercent ? `<span> · ${option.percent.toLocaleString("ko-KR")}%에서 ${formatCount(option.keep)} 아래면 먹음</span>` : "";
+    const range = option.danger ? ` · <em class="is-risk">${unit} ${formatCount(option.danger[0])}~${formatCount(option.danger[1])} 위험</em>` : "";
+    // 안전 = 물약 1회 사용, 가성비 = 물약 2회 사용(스킬이 끊기면 죽을 수 있음) (2026-11-29 사용자 결정)
+    const tag = (option.count === 1 ? '<em class="pt-set-flag is-safe">안전 · 1회</em>' : '<em class="pt-set-flag is-two">가성비 · 2회</em>')
+      + (option.danger ? '<em class="pt-set-flag is-risky">아슬</em>' : "");
+    const warn = option.count > 1 ? '<small class="is-warn">스킬 끊기면 죽을 수 있어요</small>' : "";
+    const title = option.danger
+      ? `${unit} ${formatCount(option.danger[0])}~${formatCount(option.danger[1])}일 때는 펫이 안 먹어요. 이때 ${formatCount(option.danger[1] + 1)} 미만 피해에도 죽을 수 있어요.`
+      : option.count === 1 ? "물약 1회 사용: 한 개로 바로 채워요. 스킬이 끊겨도 안 죽어요." : "물약 2회 사용: 피격 뒤 하나, 스킬 쓸 때 하나 더 먹어야 해요. 스킬이 끊기면 죽을 수 있어요.";
+    return `<button type="button" class="pt-opt${on ? " is-on" : ""}${option.danger ? " is-risky" : ""}" data-pick="${escapeHtml(key)}" aria-pressed="${on}" title="${escapeHtml(title)}" style="--i:${index}">
+      <span class="pt-slots">${Array.from({ length: option.count }, (_, slot) => `<span class="pt-slot">${icon(option.potion, 28)}${slot === 0 ? usedNpc(option.potion, option.source) : ""}</span>`).join("")}</span>
+      <span class="pt-set-name"><span class="pt-opt-top"><strong>${name}${sourceMark(option.source)}</strong><span class="pt-opt-tags">${index === 0 ? '<em class="pt-recm">가장 쌈</em>' : ""}${tag}</span></span><small class="pt-opt-rec">${total}${own}${range}</small>${warn}</span>
+      <span class="pt-set-cost"><small>피격 1번당 물약값</small><span class="pt-set-amt">${coin}<b>${formatCount(option.cost)}</b></span></span>
+    </button>`;
   }
 
   function syncMaxInputs() {
@@ -432,27 +437,27 @@ export function render(root) {
     const box = root.querySelector("[data-plan]");
     root.querySelector(".pt-pet").dataset.planKind = kind;
     root.querySelectorAll("button[data-plan-kind]").forEach((button) => button.setAttribute("aria-selected", String(button.dataset.planKind === kind)));
-    root.querySelector("[data-pet-max-label]").textContent = `내 최대 ${name}`;
-    const chip = root.querySelector("[data-pet-max-chip]");
-    chip.textContent = `최대 ${name}`;
-    chip.className = `is-${kind}`;
-    const petMax = root.querySelector("[data-pet-max]");
-    petMax.dataset.max = kind;
-    petMax.setAttribute("aria-label", `내 최대 ${name}`);
-    petMax.placeholder = kind === "hp" ? "예: 10000" : "예: 12000";
+    // 지금 세팅 종류의 최대치 칸을 밝게(두 칸은 늘 함께 보이고, 순위의 % 물약 계산에도 쓰인다)
+    root.querySelectorAll(".pt-gf-max").forEach((label) => label.classList.toggle("is-active", label.classList.contains(`is-${kind}`)));
     syncMaxInputs();
     root.querySelector("[data-target-label]").textContent = `목표 ${name}`;
     const targetInput = root.querySelector("[data-target]");
     targetInput.setAttribute("aria-label", `목표 ${name}`);
     if (document.activeElement !== targetInput) targetInput.value = state.target[kind] ?? "";
-    root.querySelector("[data-presets]").innerHTML = TARGET_PRESETS[kind]
-      .map((preset) => `<button type="button" class="pt-key" data-preset="${preset.value}" aria-pressed="${state.target[kind] === preset.value}"><span>${preset.label}</span><em>${preset.sub}</em></button>`)
+    // 보스 고르기는 HP 세팅에만. 목표를 손으로 바꿔 값이 달라지면 고른 보스도 풀린다.
+    root.querySelector("[data-boss-row]").hidden = kind !== "hp";
+    const picked = kind === "hp" && BOSS_PRESETS[state.boss]?.value === state.target.hp ? state.boss : null;
+    root.querySelector("[data-presets]").innerHTML = kind !== "hp" ? "" : BOSS_PRESETS
+      .map((boss, index) => `<button type="button" class="pt-boss" data-preset="${index}" aria-pressed="${picked === index}" aria-label="${escapeHtml(boss.name)}, 피격 ${formatCount(boss.value)}" title="${escapeHtml(boss.name)}">
+          <span class="pt-boss-art"><img src="${boss.src}" alt="" loading="lazy" decoding="async"${boss.fallback ? ` data-fallback="${boss.fallback}"${boss.fallbackFlip ? " data-fallback-flip" : ""}` : ""} /></span>
+          <em>피격 <b>${formatCount(boss.value)}</b></em>
+        </button>`)
       .join("");
 
     const maxValue = kind === "hp" ? state.maxHp : state.maxMp;
     const target = state.target[kind];
     if (!maxValue || !target) {
-      box.innerHTML = `<section class="pt-panel pt-plan-wait"><b>${!maxValue ? `내 최대 ${name}` : `목표 ${name}`}를 적어 주세요</b><span>적으면 권장 %와 먹일 물약을 보여 줘요.${kind === "hp" ? " 목표 HP는 <b>받는 피해가 이 값 미만</b>일 때의 값이에요(예: 파풀라투스 4,000)." : ""}</span></section>`;
+      box.innerHTML = `<section class="pt-panel pt-plan-wait"><b>${!maxValue ? `내 최대 ${name}` : `목표 ${name}`}를 적어 주세요</b><span>적으면 권장 %와 먹일 물약을 보여 줘요.${kind === "hp" ? " 목표 HP는 <b>받는 피해가 이 값 미만</b>일 때의 값이에요(보스 그림을 누르면 그 피격 피해로 채워져요)." : ""}</span></section>`;
       return;
     }
     const plan = petPlan(POTIONS, { kind, target, max: max(), useMyo: state.useMyo, markets });
@@ -460,29 +465,73 @@ export function render(root) {
       box.innerHTML = `<section class="pt-panel pt-plan-wait is-error"><b>펫 물약 %로 맞출 수 없어요</b><span>목표 ${name}(${formatCount(target)})가 최대 ${name}(${formatCount(maxValue)})의 ${PET_MAX}%보다 커요. 최대 ${name}를 올리거나 목표를 낮춰 보세요.</span></section>`;
       return;
     }
-    // 카드에 보일 물약: "자신 있어요"면 아슬한 물약, 아니면 딱 맞는 물약
-    const shownOf = (slot) => (riskAnswer(slot, plan[slot].risky) === "yes" ? plan[slot].risky : plan[slot].fit);
-    const safe = shownOf("safe");
-    const value = shownOf("value");
-    // 게이지에 아슬한 세팅의 위험 구간 표시(카드에 보이는 것 우선, 없으면 질문 중인 것)
-    const low = [safe, value, plan.safe.risky, plan.value.risky].find((option) => option?.danger) ?? null;
+    // 아슬한 세팅이 있으면 가운데 칸에서 "한 번에 위험 시작 값 이상 맞는지(MP는 쓰는지)" 라디오로 묻고(2026-11-29 사용자 요청),
+    // 아니요 = 아슬한(더 싼) 세팅, 네 = 딱 맞는 세팅만. 오른쪽에는 그 경우의 안전(1회)·가성비(2회)만 보인다.
+    const riskies = [plan.safe.risky, plan.value.risky].filter(Boolean);
+    const brave = riskies.length > 0 && state.brave[kind] !== false;
+    const options = [brave ? plan.safe.risky ?? plan.safe.fit : plan.safe.fit, brave ? plan.value.risky ?? plan.value.fit : plan.value.fit]
+      .filter(Boolean)
+      .sort((a, b) => a.cost - b.cost || a.count - b.count);
+    const dangerFrom = riskies.length ? Math.min(...riskies.map((option) => option.danger[0])) : null;
+    const dangerTo = riskies.length ? Math.max(...riskies.map((option) => option.danger[1])) : null;
+    if (!options.length && !riskies.length) {
+      box.innerHTML = `<section class="pt-panel pt-plan-wait is-error"><b>맞는 물약이 없어요</b><span>${plan.percent}% 근처에서 한두 개로 ${name} ${formatCount(plan.keep)}까지 채우는 물약이 없어요. 거래소 가격을 적거나 묘묘 상점을 켜 보세요.</span></section>`;
+      return;
+    }
+    const chosen = options.find((option) => optionKey(option) === state.pick[kind]) ?? options[0] ?? null;
+    const chosenKey = chosen ? optionKey(chosen) : "";
+    const shownPercent = chosen?.percent ?? plan.percent;
+    // 아슬한 세팅은 위험 구간에서 펫이 안 먹으므로, 한 번에 그 시작 값 이상 맞으면(쓰면) 죽는다
+    const question = riskies.length ? (kind === "mp" ? `한 번에 MP를 ${formatCount(dangerFrom)} 이상 쓰나요?` : `한 번에 ${formatCount(dangerFrom)} 이상 맞을 수 있나요?`) : "";
     const exact = (target / maxValue) * 100;
-    // 추천: 더 싼 쪽(같으면 안전)
-    const safeWin = Boolean(safe) && (!value || safe.cost <= value.cost);
-    const valueWin = Boolean(value) && !safeWin;
+    const recHelp = [
+      `${formatCount(target)} ÷ ${formatCount(maxValue)} = ${exact.toLocaleString("ko-KR", { maximumFractionDigits: 2 })}% → ${PET_STEP}% 단위로 올리면 <b>${plan.percent}%</b>`,
+      `${name}가 1까지 떨어져도 먹은 뒤 <b>${formatCount(plan.keep)}</b> 이상이 돼야 펫이 또 먹지 않아요.`,
+      "<b>안전</b> = 물약 1회 사용, <b>가성비</b> = 물약 2회 사용(스킬이 끊기면 죽을 수 있어요). 줄을 누르면 그 세팅으로 바뀌어요.",
+      riskies.length ? `<em class="is-risk">더 싼 세팅은 ${name} ${formatCount(dangerFrom)}~${formatCount(dangerTo)}에서 펫이 물약을 안 먹어요(막대 빗금). 그때 ${kind === "mp" ? `MP를 ${formatCount(dangerFrom)} 이상 쓰면 모자라요` : `${formatCount(dangerFrom)} 이상 맞으면 죽어요`}.</em>` : "",
+    ].filter(Boolean).map((line) => `<span>${line}</span>`).join("");
+    const radio = riskies.length ? `
+        <div class="pt-brave" role="radiogroup" aria-label="${question}">
+          <button type="button" role="radio" class="is-yes" data-brave="1" aria-checked="${brave}" tabindex="${brave ? 0 : -1}">아니요 · 더 싸게</button>
+          <button type="button" role="radio" class="is-no" data-brave="0" aria-checked="${!brave}" tabindex="${brave ? -1 : 0}">네 · 안전하게</button>
+        </div>` : "";
     box.innerHTML = `
-      <div class="pt-rec">
-        <div class="pt-recn"><small>권장 펫 물약 %</small><b>${plan.percent.toLocaleString("ko-KR")}%</b></div>
-        <div class="pt-hpb" style="--p:${plan.percent}%${low ? `; --low:${low.percent}%` : ""}" aria-hidden="true"><i></i>${low ? "<s></s>" : ""}<u></u><span>${name} ${formatCount(plan.keep)} 아래면 마셔요</span></div>
-        <p class="pt-rec-copy">${formatCount(target)} ÷ ${formatCount(maxValue)} = ${exact.toLocaleString("ko-KR", { maximumFractionDigits: 2 })}% → ${PET_STEP}% 단위로 올려 <b>${plan.percent}%</b></p>
-        <p class="pt-rec-need">${name}가 1까지 떨어져도 먹은 뒤 <b>${formatCount(plan.keep)}</b> 이상이 돼야 펫이 또 먹지 않아요. 한 개로 <b>${formatCount(plan.keep - 1)}</b> 이상 채우면 안전 세팅이에요.</p>
-        ${low ? `<p class="pt-rec-low"><i aria-hidden="true"></i>${low.percent}%로 낮추면 ${name} ${formatCount(low.danger[0])}~${formatCount(low.danger[1])}에서 펫이 안 먹어요</p>` : ""}
+      <div class="pt-rec${chosen?.danger ? " is-risky" : ""}">
+        <div class="pt-recn"><small>펫 물약 세팅</small>${tip(recHelp, "세팅 설명")}</div>
+        <b class="pt-rec-pct">${shownPercent.toLocaleString("ko-KR")}%</b>
+        <div class="pt-hpb" style="--p:${plan.percent}%${chosen?.danger ? `; --low:${chosen.percent}%` : ""}" aria-hidden="true"><i></i>${chosen?.danger ? "<s></s>" : ""}<u></u></div>
+        ${chosen ? `<span class="pt-rec-keep">${name} <b>${formatCount(chosen.keep)}</b> 아래면 먹음${chosen.danger ? ` · <em class="is-risk">${formatCount(chosen.danger[0])}~${formatCount(chosen.danger[1])} 위험</em>` : ""}</span>` : ""}
+        ${riskies.length ? `<span class="pt-rec-keep is-ask"><em class="is-risk">${question}</em></span>` : ""}${radio}
       </div>
-      <div class="pt-pc2">
-        ${optionCard("safe", plan.safe, safe, safeWin, plan, { tag: "안전 세팅", desc: "한 개로 딱 채워요", note: "한 번 먹으면 바로 채워져요. 스킬이 끊겨도 안 죽어요.", riskyNote: "한 번 먹으면 바로 채워져요.", none: `${plan.percent}%에서 한 개로 ${formatCount(plan.keep - 1)} 이상 채우는 물약이 없어요. 거래소 가격을 적어 보세요.` })}
-        ${optionCard("value", plan.value, value, valueWin, plan, { tag: "가성비 세팅", desc: "같은 물약 두 개로 채워요", note: "피격 뒤 하나, 스킬을 쓸 때 하나 더 먹어야 채워져요. 스킬이 끊기면 위험해요.", riskyNote: "피격 뒤 하나, 스킬을 쓸 때 하나 더 먹어야 채워져요. 스킬이 끊기면 위험해요.", none: `${plan.percent}%에 두 개로 딱 맞는 물약이 없어요.` })}
+      <div class="pt-opts" role="group" aria-label="${brave ? "더 싸게" : "안전하게"} 쓸 세팅">
+        ${options.length ? options.map((option, index) => optionRow(option, index, chosenKey, name, shownPercent)).join("") : `<p class="pt-opt-note">${plan.percent}%에 딱 맞는 물약이 없어요. ${kind === "mp" ? `MP를 한 번에 ${formatCount(dangerFrom)} 넘게 쓰지 않는다면` : `한 번에 ${formatCount(dangerFrom)} 넘게 맞지 않는다면`} 왼쪽 버튼을 눌러 보세요.</p>`}
       </div>`;
   }
+
+  // 최소 회복 선택 막대(2026-11-29 사용자 요청): 고른 버튼 뒤의 알약이 예전 자리에서 미끄러져 온다
+  let thumbAt = null;
+  function slideThumb(box) {
+    const thumb = box.querySelector(".pt-mkthumb");
+    const on = box.querySelector('[aria-checked="true"]');
+    if (!on) {
+      thumb.classList.add("is-off");
+      return;
+    }
+    const next = { x: on.offsetLeft, w: on.offsetWidth };
+    if (thumbAt && !reducedMotion()) {
+      thumb.style.transition = "none";
+      thumb.style.transform = `translateX(${thumbAt.x}px)`;
+      thumb.style.width = `${thumbAt.w}px`;
+      void thumb.offsetWidth;
+      thumb.style.transition = "";
+    }
+    thumb.style.transform = `translateX(${next.x}px)`;
+    thumb.style.width = `${next.w}px`;
+    thumbAt = next;
+    // 좁은 화면에서 가로로 밀리면 고른 칸이 보이게
+    if (box.scrollWidth > box.clientWidth) box.scrollLeft = Math.max(0, next.x - (box.clientWidth - next.w) / 2);
+  }
+  const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // ── 순위·거래소 칸 ──────────────────────────────────────
   function paint({ animate = false } = {}) {
@@ -513,33 +562,40 @@ export function render(root) {
     // 회복량 버튼: 버튼마다 해당 개수, 0개면 누를 수 없게
     const steps = stepsOf(state.tab);
     const minNow = state.min[state.tab];
-    root.querySelector("[data-min-sub]").textContent = state.tab === "both" ? "한 개에 HP·MP를 각각 이만큼 이상 채우는 것만" : `한 개에 ${state.tab.toUpperCase()}를 이만큼 이상 채우는 것만`;
-    root.querySelector("[data-min-chips]").innerHTML = steps
+    const custom = root.querySelector("[data-min-custom]");
+    const isCustom = !steps.includes(minNow);
+    root.querySelector("[data-min-custom-box]").classList.toggle("is-on", isCustom);
+    if (document.activeElement !== custom) {
+      custom.value = isCustom ? formatCount(minNow) : "";
+      custom.classList.remove("is-invalid");
+    }
+    custom.setAttribute("aria-label", `최소 회복량 직접 적기(${state.tab === "both" ? "HP·MP 각각" : state.tab.toUpperCase()})`);
+    root.querySelector("[data-min-custom-unit]").textContent = state.tab === "both" ? "씩 이상" : "이상";
+    root.querySelector("[data-min-sub]").title = state.tab === "both" ? "한 개에 HP·MP를 각각 이만큼 이상 채우는 것만" : `한 개에 ${state.tab.toUpperCase()}를 이만큼 이상 채우는 것만`;
+    const chipBox = root.querySelector("[data-min-chips]");
+    chipBox.innerHTML = '<i class="pt-mkthumb" aria-hidden="true"></i>' + steps
       .map((value, index) => {
         const count = rankPotions(POTIONS, { tab: state.tab, useMyo: state.useMyo, max: m, minRecover: value, markets }).rows.length;
         const on = value === minNow;
         const plus = value && index === steps.length - 1 ? "+" : "";
-        return `<button type="button" role="radio" class="pt-key" data-min="${value}" aria-checked="${on}" tabindex="${on ? 0 : -1}"${count || on ? "" : " disabled"} style="--i:${index}" aria-label="${value ? `${formatCount(value)} 이상` : "전체보기"} ${count}개"><span>${stepLabel(value)}${plus}</span><em>${count}</em></button>`;
+        return `<button type="button" role="radio" class="pt-mk" data-min="${value}" aria-checked="${on}" tabindex="${on ? 0 : -1}"${count || on ? "" : " disabled"} style="--i:${index}" aria-label="${value ? `${formatCount(value)} 이상` : "전체보기"} ${count}개"><span>${stepLabel(value)}${plus}</span><em>${count}</em></button>`;
       })
       .join("");
+    slideThumb(chipBox);
 
     const { rows, hidden } = rankPotions(POTIONS, { tab: state.tab, useMyo: state.useMyo, max: m, minRecover: minNow, markets });
     lastRows = rows;
-    root.querySelector("[data-stats]").innerHTML = [
-      ["집계", `${rows.length}종`],
-      ["1위", rows[0] ? escapeHtml(rows[0].potion.name) : "-"],
-      ["묘묘", state.useMyo ? "ON" : "OFF"],
-    ].map(([label, value]) => `<span class="pt-stat">${label} <b>${value}</b></span>`).join("");
     const marks = [state.useMyo && '<em class="pt-myo-mark">(묘묘)</em>', Object.keys(markets).length && '<em class="pt-market-mark">(거래소)</em>'].filter(Boolean);
     root.querySelector("[data-legend]").innerHTML = `<b>${escapeHtml(tab.hint)}</b> · 숫자가 작을수록 싸게 채워요${marks.length ? ` · ${marks.join("·")} = 그곳이 더 쌈` : ""}`;
 
     const podiumBox = root.querySelector("[data-podium]");
     podiumBox.innerHTML = rows.length
-      ? rows.slice(0, PODIUM).map((row, index) => loot(row, index, state.tab, marketField(row.potion, row.source === "market"))).join("")
-      : `<section class="pt-panel pt-empty"><b>조건에 맞는 물약이 없어요</b><span>최소 회복량을 낮추거나 최대 HP·MP를 적어 보세요.</span>${minNow ? '<button type="button" class="pt-b3" data-min-reset>전체보기</button>' : ""}</section>`;
+      ? rows.slice(0, podiumSize()).map((row, index) => loot(row, index, state.tab, marketField(row.potion, row.source === "market"))).join("")
+      : `<section class="pt-panel pt-empty"><b>조건에 맞는 물약이 없어요</b><span>최소 회복량을 낮추거나 펫 물약 세팅에서 최대 HP·MP를 적어 보세요.</span>${minNow ? '<button type="button" class="pt-b3" data-min-reset>전체보기</button>' : ""}</section>`;
     podiumBox.classList.toggle("is-animate", animate);
 
-    const rest = rows.slice(PODIUM);
+    const rest = rows.slice(podiumSize());
+    root.querySelector("[data-rest-title]").textContent = `${podiumSize() + 1}위부터`;
     const shown = state.listAll ? rest : rest.slice(0, LIST_FOLD);
     root.querySelector("[data-rest]").hidden = !rest.length;
     list.innerHTML = shown.map((row, index) => rowHtml(row, state.tab, index)).join("");
@@ -578,7 +634,7 @@ export function render(root) {
 
     paintPlan();
     if (detail.open) paintDetail(Number(detail.dataset.item));
-    writeJson(STORE_KEY, { v: 2, tab: state.tab, useMyo: state.useMyo, maxHp: state.maxHp, maxMp: state.maxMp, min: state.min, planKind: state.planKind, target: state.target, risk: state.risk });
+    writeJson(STORE_KEY, { v: 3, boss: state.boss, tab: state.tab, useMyo: state.useMyo, maxHp: state.maxHp, maxMp: state.maxMp, min: state.min, planKind: state.planKind, target: state.target, pick: state.pick, brave: state.brave });
   }
 
   // ── 거래소 가격 읽기·쓰기 ─────────────────────────────────
@@ -769,25 +825,39 @@ export function render(root) {
       }
       return;
     }
-    const ask = event.target.closest("[data-risk]");
-    if (ask) {
-      const slot = ask.dataset.risk;
-      const plan = petPlan(POTIONS, { kind: state.planKind, target: state.target[state.planKind], max: max(), useMyo: state.useMyo, markets });
-      const risky = plan[slot]?.risky;
-      if (ask.dataset.answer === "reset" || !risky) delete state.risk[state.planKind][slot];
-      else state.risk[state.planKind][slot] = { key: riskKey(risky), answer: ask.dataset.answer };
-      sfx(ask.dataset.answer === "yes" ? "check" : "tick");
-      paint();
-      // 고른 뒤 같은 카드의 버튼(또는 다시 고르기)에 초점
-      root.querySelector(`.pt-set.is-${slot} [data-risk]`)?.focus();
+    const braveButton = event.target.closest("[data-brave]");
+    if (braveButton) {
+      const value = braveButton.dataset.brave === "1";
+      if (value !== state.brave[state.planKind]) {
+        state.brave[state.planKind] = value;
+        sfx(value ? "tick" : "check");
+        paint();
+      }
+      root.querySelector(`[data-brave="${value ? 1 : 0}"]`)?.focus();
+      return;
+    }
+    const pickButton = event.target.closest("[data-pick]");
+    if (pickButton) {
+      const key = pickButton.dataset.pick;
+      if (key !== state.pick[state.planKind]) {
+        state.pick[state.planKind] = key;
+        sfx(pickButton.classList.contains("is-risky") ? "tick" : "check");
+        paint();
+      }
+      root.querySelector(`[data-pick="${CSS.escape(key)}"]`)?.focus();
       return;
     }
     const preset = event.target.closest("[data-preset]");
     if (preset) {
-      state.target[state.planKind] = Number(preset.dataset.preset);
-      root.querySelector("[data-target]").value = preset.dataset.preset;
-      sfx("tick");
+      // 고른 보스를 다시 누르면 풀고 목표를 비운다
+      const index = Number(preset.dataset.preset);
+      const off = preset.getAttribute("aria-pressed") === "true";
+      state.boss = off ? null : index;
+      state.target.hp = off ? null : BOSS_PRESETS[index].value;
+      root.querySelector("[data-target]").value = state.target.hp ?? "";
+      sfx(off ? "uncheck" : "check");
       paint();
+      root.querySelector(`[data-preset="${index}"]`)?.focus();
       return;
     }
     const minButton = event.target.closest("[data-min]");
@@ -826,8 +896,9 @@ export function render(root) {
       paint();
       return;
     }
+    // 카드 어디를 눌러도 자세히 창(카드 안 거래소 칸·기록 버튼은 제외)
     const open = event.target.closest("[data-detail]");
-    if (open) {
+    if (open && !event.target.closest(".pt-gf")) {
       openDetail(Number(open.dataset.detail));
       return;
     }
@@ -872,6 +943,12 @@ export function render(root) {
       market.blur();
       return;
     }
+    // 더 싸게/안전하게 라디오: 좌우·위아래 화살표로 바꾸기
+    if (event.target.closest("[data-brave]") && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
+      root.querySelector(`[data-brave="${event.target.closest("[data-brave]").dataset.brave === "1" ? 0 : 1}"]`)?.click();
+      event.preventDefault();
+      return;
+    }
     // 회복량 버튼: 좌우 화살표로 누를 수 있는 다음 버튼
     const chip = event.target.closest("[data-min]");
     if (chip && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
@@ -891,9 +968,78 @@ export function render(root) {
     event.preventDefault();
   });
 
+  // ── 물약 그림 말풍선: 마우스를 대면 회복량·가격·파는 곳 ──────────────
+  // 카드가 hover 때 transform 되어 fixed 가 카드 기준이 되므로 body 에 하나만 두고 그림 위치에 띄운다.
+  function hoverHtml(potion) {
+    const lines = [];
+    if (potion.price) lines.push(`<li>${npcFace(potion.npc, potion.map)}<span><b>${escapeHtml(potion.npc)}</b><small>${escapeHtml(potion.map)}</small></span><em>${coin}${formatCount(potion.price)}</em></li>`);
+    if (potion.myo != null) lines.push(`<li>${npcFace(MYO_SHOP.npc, MYO_SHOP.map)}<span><b>${MYO_SHOP.npc}</b><small>${MYO_SHOP.map}</small></span><em>${coin}${formatCount(potion.myo)}</em></li>`);
+    const market = markets[potion.id];
+    if (market || potion.market) lines.push(`<li><span class="pt-ph-mk" aria-hidden="true"></span><span><b>거래소</b><small>${market ? "적어 둔 가격" : "가격을 적으면 순위에 들어가요"}</small></span><em>${market ? `${coin}${formatCount(market)}` : "-"}</em></li>`);
+    return `<b class="pt-ph-name">${escapeHtml(potion.name)}</b><span class="pt-ph-rec">${escapeHtml(recoverDesc(potion))}</span><ul>${lines.join("")}</ul>`;
+  }
+  let hoverBox = null;
+  let hoverImg = null;
+  function hideHover() {
+    hoverImg = null;
+    hoverBox?.classList.remove("is-on");
+  }
+  function showHover(img) {
+    const potion = potionById.get(Number(img.dataset.ptip));
+    if (!potion) return;
+    if (!hoverBox?.isConnected) {
+      hoverBox = document.querySelector("body > .pt-phover") ?? Object.assign(document.createElement("div"), { className: "pt-phover" });
+      hoverBox.setAttribute("aria-hidden", "true");
+      document.body.append(hoverBox);
+    }
+    hoverImg = img;
+    hoverBox.innerHTML = hoverHtml(potion);
+    hoverBox.classList.remove("is-below");
+    const rect = img.getBoundingClientRect();
+    const box = hoverBox.getBoundingClientRect();
+    const left = Math.min(Math.max(8, rect.left + rect.width / 2 - box.width / 2), innerWidth - box.width - 8);
+    let top = rect.top - box.height - 10;
+    if (top < 8) {
+      top = rect.bottom + 10;
+      hoverBox.classList.add("is-below");
+    }
+    hoverBox.style.left = `${Math.round(left)}px`;
+    hoverBox.style.top = `${Math.round(top)}px`;
+    hoverBox.style.setProperty("--ax", `${Math.round(rect.left + rect.width / 2 - left)}px`);
+    hoverBox.classList.add("is-on");
+  }
+  root.addEventListener("pointerover", (event) => {
+    if (event.pointerType !== "mouse") return;
+    const img = event.target.closest?.("[data-ptip]");
+    if (img && img !== hoverImg) showHover(img);
+  });
+  root.addEventListener("pointerout", (event) => {
+    const img = event.target.closest?.("[data-ptip]");
+    if (img && !img.contains(event.relatedTarget)) hideHover();
+  });
+  // 스크롤·다시 그리기·다른 화면으로 가면 닫는다
+  addEventListener("scroll", hideHover, { passive: true, capture: true });
+  root.addEventListener("click", hideHover, true);
+  const hoverWatch = new MutationObserver(() => {
+    if (hoverImg && !hoverImg.isConnected) hideHover();
+    if (root.isConnected) return;
+    // 다른 화면으로 가면 정리
+    hideHover();
+    hoverWatch.disconnect();
+    removeEventListener("scroll", hideHover, { capture: true });
+  });
+  hoverWatch.observe(document.body, { childList: true, subtree: true });
+
   // NPC 그림을 못 받으면 첫 글자로(error 는 버블링하지 않아 잡는 단계에서 받는다)
   root.addEventListener("error", (event) => {
     const img = event.target;
+    // 보스 그림을 게임 그림 서버에서 못 받으면 사이트 그림으로(한 번만)
+    if (img instanceof HTMLImageElement && img.dataset.fallback) {
+      img.src = img.dataset.fallback;
+      img.classList.toggle("is-flip", img.hasAttribute("data-fallback-flip"));
+      delete img.dataset.fallback;
+      return;
+    }
     if (!(img instanceof HTMLImageElement) || !img.matches("[data-npc-img]")) return;
     const face = img.closest(".pt-npc");
     face.classList.add("is-text");
@@ -916,6 +1062,19 @@ export function render(root) {
   });
 
   root.addEventListener("input", (event) => {
+    const customMin = event.target.closest("[data-min-custom]");
+    if (customMin) {
+      // 직접 적은 최소 회복량: 비우면 전체, 잘못된 값은 빨갛게만 하고 거르지 않는다
+      const raw = customMin.value.trim();
+      const value = raw ? readMax(raw) : 0;
+      const ok = value === 0 || isCustomMin(value);
+      customMin.classList.toggle("is-invalid", !ok);
+      if (!ok) return;
+      state.min[state.tab] = value;
+      state.listAll = false;
+      paint();
+      return;
+    }
     const input = event.target.closest("[data-max], [data-target]");
     if (!input) return;
     const value = readMax(input.value);

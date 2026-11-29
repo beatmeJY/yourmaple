@@ -30,11 +30,20 @@ const power = { id: 2000005, name: "파워", hpPct: 100, hpCap: 99999, mpPct: 10
 assert.deepEqual(pick(shopOf(power, true)), [null, null, false]);
 assert.deepEqual(pick(shopOf(power, true, 12000)), [12000, "market", false]);
 
-// HP 순위: 47/50 = 0.94, 808/800 = 1.01, 850/800 = 1.0625, 100/100 = 1, 304/100 = 3.04
+// HP 순위: 47/50 = 0.94, 100/100 = 1, 850/800 = 1.0625. 케이크(숫자로 HP·MP 둘 다)는 HP 탭에서 뺀다
 let { rows, hidden } = rankPotions([meat, laksa, red, elixir, cake, blue], { tab: "hp" });
-assert.deepEqual(rows.map((row) => row.potion.name), ["빨간 포션", "짐승의 고기", "락사", "케이크"]);
+assert.deepEqual(rows.map((row) => row.potion.name), ["빨간 포션", "짐승의 고기", "락사"]);
 assert.equal(hidden, 1);
+// 막대: 가장 싼 것 100%, 가장 비싼 것 1%, 사이는 1당 메소 비례: 1 + 99 × (1.0625 − 1) / (1.0625 − 0.94) = 51.51…%
 assert.equal(rows[0].ratio, 1);
+assert.equal(rows[2].ratio, 0.01);
+assert.ok(Math.abs(rows[1].ratio - (1 + (99 * 0.0625) / 0.1225) / 100) < 1e-12);
+// MP 탭도 케이크는 빼고, %로 둘 다 채우는 물약은 남긴다
+assert.deepEqual(rankPotions([cake, blue], { tab: "mp" }).rows.map((row) => row.potion.name), ["파란 포션"]);
+const ade = { name: "에이드", hpPct: 10, hpCap: 9999, mpPct: 10, mpCap: 9999, price: 1000 };
+assert.deepEqual(rankPotions([ade, meat], { tab: "hp", max: { hp: 5000 } }).rows.map((row) => row.potion.name), ["짐승의 고기", "에이드"]);
+// 하나뿐이면 100%
+assert.equal(rankPotions([meat], { tab: "hp" }).rows[0].ratio, 1);
 assert.equal(perUnitText(rows[0].perUnit), "0.94");
 
 ({ rows } = rankPotions([meat, laksa, red], { tab: "hp", useMyo: true }));
@@ -73,10 +82,11 @@ assert.deepEqual(rows.filter((row) => row.rank === 2).map((row) => row.potion.na
 ({ rows } = rankPotions(POTIONS, { tab: "mp", useMyo: true }));
 assert.equal(rows.find((row) => row.potion.name === "두리안").price, 6160);
 
-// 회복량 버튼: 한 개 회복량이 기준 이상인 것만, 순위·막대도 남은 것 기준
+// 회복량 버튼: 한 개 회복량이 기준 이상인 것만, 순위는 남은 것 기준, 막대는 거르기 전 전체 기준(그대로)
 ({ rows } = rankPotions([meat, laksa, red, cake], { tab: "hp", minRecover: 100 }));
-assert.deepEqual(rows.map((row) => [row.potion.name, row.rank]), [["짐승의 고기", 1], ["락사", 2], ["케이크", 3]]);
-assert.equal(rows[0].ratio, 1);
+assert.deepEqual(rows.map((row) => [row.potion.name, row.rank]), [["짐승의 고기", 1], ["락사", 2]]);
+assert.ok(rows[0].ratio < 1); // 1위지만 거른 빨간 포션이 더 싸서 100%가 아니다
+assert.equal(rows[1].ratio, 0.01);
 ({ rows } = rankPotions([meat, laksa], { tab: "hp", minRecover: 800 }));
 assert.deepEqual(rows.map((row) => row.potion.name), ["락사"]);
 // both 는 HP·MP 각각 기준 이상: 케이크 100/100 은 100 이상엔 들고 200 이상엔 빠짐

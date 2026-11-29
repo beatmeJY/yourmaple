@@ -34,17 +34,22 @@ export function shopOf(potion, useMyo, market = null) {
 
 /**
  * 순위표. tab: "hp" | "mp" | "both"(둘 다 회복하는 것만, HP+MP 합으로).
+ * HP·MP 탭에서는 숫자로 HP·MP를 둘 다 채우는 물약(케이크·수박 등)은 뺀다. %로 채우는 물약은 남긴다(2026-11-29 사용자 결정).
  * minRecover: 한 개 회복량이 이만큼 이상인 것만(both 는 HP·MP 각각). 0이면 전체.
  * markets: { [물약 id]: 거래소 가격 }.
  * 반환: { rows: [{ potion, rank, recover, hp, mp, price, source, myo, market, same, perUnit, ratio }],
  *         hidden: % 물약이라 빠진 개수, noPrice: 가격이 없어 빠진 물약(거래소 가격을 적으면 들어감) }
- * perUnit = 1 회복당 메소, ratio = 1위 대비(1위 = 1, 막대 길이).
+ * perUnit = 1 회복당 메소. ratio = 막대 길이 0.01~1: 그 탭 전체(최소 회복량으로 거르기 전)에서
+ *   가장 싼 물약 = 1(100%), 가장 비싼 물약 = 0.01(1%), 사이는 1당 메소에 비례(2026-11-29 사용자 결정).
+ *   거르기 전 기준이라 최소 회복량 버튼을 바꿔도 막대 길이는 그대로다.
  */
 export function rankPotions(potions, { tab = "hp", useMyo = false, max = {}, minRecover = 0, markets = {} } = {}) {
   let hidden = 0;
-  const rows = [];
+  const all = [];
   const noPrice = [];
   for (const potion of potions) {
+    // 한쪽 탭에서는 숫자로 둘 다 채우는 물약을 뺀다(%로 채우면 남김)
+    if (tab !== "both" && potion.hp && potion.mp) continue;
     const hp = recoverOf(potion, "hp", max);
     const mp = recoverOf(potion, "mp", max);
     const wants = tab === "both" ? [hp, mp] : [tab === "hp" ? hp : mp];
@@ -53,23 +58,25 @@ export function rankPotions(potions, { tab = "hp", useMyo = false, max = {}, min
       hidden += 1;
       continue;
     }
-    if (wants.some((value) => value < minRecover)) continue;
     const recover = wants.reduce((sum, value) => sum + value, 0);
     const shop = shopOf(potion, useMyo, markets[potion.id] ?? null);
     if (shop.price == null) {
-      noPrice.push(potion);
+      if (!wants.some((value) => value < minRecover)) noPrice.push(potion);
       continue;
     }
-    rows.push({ potion, hp, mp, recover, ...shop, perUnit: shop.price / recover });
+    all.push({ potion, hp, mp, recover, ...shop, perUnit: shop.price / recover, low: wants.some((value) => value < minRecover) });
   }
+  const best = Math.min(...all.map((row) => row.perUnit));
+  const worst = Math.max(...all.map((row) => row.perUnit));
+  const rows = all.filter((row) => !row.low);
   rows.sort((a, b) => a.perUnit - b.perUnit || b.recover - a.recover || a.potion.name.localeCompare(b.potion.name, "ko"));
-  const best = rows[0]?.perUnit ?? 1;
   let rank = 0;
   rows.forEach((row, index) => {
+    delete row.low;
     // 효율이 같으면 같은 순위
     if (index === 0 || row.perUnit !== rows[index - 1].perUnit) rank = index + 1;
     row.rank = rank;
-    row.ratio = best / row.perUnit;
+    row.ratio = worst > best ? (1 + (99 * (worst - row.perUnit)) / (worst - best)) / 100 : 1;
   });
   return { rows, hidden, noPrice };
 }

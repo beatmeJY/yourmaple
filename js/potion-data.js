@@ -2,7 +2,7 @@
 // hp·mp: 한 개로 회복하는 양. hpPct·mpPct: 최대 HP·MP의 %로 회복(cap = 최대치가 1만을 넘을 때 회복하는 고정량).
 // price·npc·map: 일반 상점 중 가장 싼 곳. myo: 묘묘 상점(루디브리엄 고양이 상점) 가격, 안 팔면 없음.
 // 가격은 공개 상점 자료와 사용자 캡처(묘묘·캄퐁 마을, 2026-11-28)를 그대로 옮겼다.
-// 회복량은 공용 도감 효과 문구 기준. unsure = 도감에 없어 해외판 게임 자료 값을 쓴 것(메이플랜드 확인 필요).
+// 회복량은 공용 도감 효과 문구 기준(치킨 카피탄·미 시암은 사용자가 확인한 값).
 // 엘릭서 3종(2026-11-29 사용자 요청)은 상점에서 팔지 않아 price 가 없다. 거래소 가격을 적어야 순위·세팅에 들어간다(market: true).
 // 회복이 아니라 능력치만 올리는 음식(나시 르막·로티 프라타·꾸이·사이다·명사수의 물약)은 넣지 않는다.
 
@@ -38,7 +38,7 @@ export const POTIONS = [
   { id: 2022205, name: "당근 케이크", hp: 1800, price: 1920, ...MALAYSIA, myo: 1820 },
   { id: 2022206, name: "치킨 라이스", hp: 2200, price: 2340, ...MALAYSIA, myo: 2220 },
   { id: 2022207, name: "사테", hp: 2600, price: 2770, ...MALAYSIA, myo: 2630 },
-  { id: 2022476, name: "치킨 카피탄", hp: 4000, price: 4260, ...MALAYSIA, myo: 4070, unsure: true, icon: "GMS/255" },
+  { id: 2022476, name: "치킨 카피탄", hp: 4000, price: 4260, ...MALAYSIA, myo: 4070, icon: "GMS/255" },
   { id: 2002021, name: "혼스터", hpPct: 60, hpCap: 6000, price: 6700, npc: "미키", map: "뉴리프시티" },
 
   // MP만
@@ -61,7 +61,7 @@ export const POTIONS = [
   { id: 2022209, name: "람부탄", mp: 800, price: 1630, ...MALAYSIA, myo: 1567 },
   { id: 2022210, name: "용과", mp: 1600, price: 3360, ...MALAYSIA, myo: 3240 },
   { id: 2022211, name: "두리안", mp: 3200, price: 6530, ...MALAYSIA, myo: 6160 },
-  { id: 2022477, name: "미 시암", mp: 4000, price: 8160, ...MALAYSIA, myo: 7695, unsure: true, icon: "GMS/255" },
+  { id: 2022477, name: "미 시암", mp: 4000, price: 8160, ...MALAYSIA, myo: 7695, icon: "GMS/255" },
   { id: 2002020, name: "마나불", mpPct: 60, mpCap: 6000, price: 12200, npc: "미키", map: "뉴리프시티" },
 
   // HP·MP 둘 다
