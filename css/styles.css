@@ -17484,15 +17484,15 @@ body:has(.mock-badge) .transport-widget.is-docked { position: relative; inset: a
 .map-portal:focus-visible { outline: none; }
 .map-portal:focus-visible i { outline: 2px solid var(--gold); outline-offset: 3px; }
 .map-portal.is-entering i { animation: map-portal-suck .42s ease-in forwards; }
-.map-portal.is-arrival i { animation: map-portal-arrive 1.3s ease-out both; }
+.map-portal.is-arrival i { animation: map-portal-arrive .45s ease-out both; }
 @keyframes map-portal-pulse { 50% { transform: scale(1.12); filter: brightness(1.25); } }
 @keyframes map-portal-spin { to { transform: rotate(360deg); } }
-@keyframes map-portal-suck { to { transform: scale(3); filter: brightness(2); } }
-@keyframes map-portal-arrive { 0% { transform: scale(4); filter: brightness(2.4); box-shadow: 0 0 60px 30px hsl(195 100% 75% / .8); } 100% { transform: scale(1); } }
-[data-map-detail].is-warping .map-stage { transform: scale(1.6); opacity: 0; filter: blur(3px) brightness(1.6); }
+@keyframes map-portal-suck { to { opacity: 0; filter: brightness(1.4); } }
+@keyframes map-portal-arrive { from { filter: brightness(1.5); } to { filter: brightness(1); } }
+[data-map-detail].is-warping .map-stage { opacity: 0; filter: blur(1px) brightness(1.1); }
 [data-map-detail].is-warping .map-hero-copy, [data-map-detail].is-warping .map-exits, [data-map-detail].is-warping .map-monsters { opacity: .35; transition: opacity .3s; }
 .map-hero.is-arriving .map-stage { animation: map-stage-arrive .55s var(--ease-out) both; }
-@keyframes map-stage-arrive { from { opacity: 0; transform: scale(.82); filter: brightness(1.8) blur(2px); } }
+@keyframes map-stage-arrive { from { opacity: 0; filter: brightness(1.1) blur(1px); } }
 .map-stage.is-arrival-center::after { content: ""; position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; border-radius: 50%; transform: translate(-50%, -50%); background: radial-gradient(closest-side, #fff, hsl(195 100% 70% / .5), transparent); animation: map-center-flash .9s ease-out forwards; pointer-events: none; }
 @keyframes map-center-flash { from { transform: translate(-50%, -50%) scale(.5); opacity: 1; } to { transform: translate(-50%, -50%) scale(6); opacity: 0; } }
 .map-exits { margin-top: 16px; padding: 16px 18px; border-radius: 20px; }
@@ -17506,7 +17506,7 @@ body:has(.mock-badge) .transport-widget.is-docked { position: relative; inset: a
 .map-exit:hover, .map-exit:focus-visible { transform: translateY(-2px); border-color: hsl(200 100% 65%); }
 @media (prefers-reduced-motion: reduce) {
   .map-card, .map-hero, .map-monster, .mo-map-chip { animation: none; transition: none; }
-  .map-stage, .map-spawn, .map-portal i, .map-portal i::after, .map-exit, .map-hero.is-arriving .map-stage, .map-stage.is-arrival-center::after { animation: none; transition: none; }
+  .map-stage, .map-spawn, .map-portal i, .map-portal.is-arrival i, .map-portal.is-entering i, .map-portal i::after, .map-exit, .map-hero.is-arriving .map-stage, .map-stage.is-arrival-center::after { animation: none; transition: none; }
   [data-map-detail].is-warping .map-stage { transform: none; filter: none; }
   .map-card:hover, .map-monster:hover, .mo-map-chip:hover { transform: none; }
   .map-card:hover .map-card-art img { transform: none; }

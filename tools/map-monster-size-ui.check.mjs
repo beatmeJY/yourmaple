@@ -118,6 +118,10 @@ try {
  await page.locator('.map-portal.is-hidden').waitFor();
  assert.equal(await page.locator('.nav a[href="/maps/"]').count(),1,'비로그인 운영 모드에서도 맵 메뉴 표시');
  assert.equal(await page.locator('[data-edit-map]').count(),0,'수정 권한은 공개하지 않음');
+ const moneyIcon=page.locator('.nav img[src="img/meso-bundle.png"]');
+ assert.equal(await moneyIcon.count(),1);
+ await moneyIcon.evaluate(img=>img.decode());
+ assert.equal(await moneyIcon.evaluate(img=>img.naturalWidth),31,'현금·메소 메뉴 실제 아이콘 로딩');
  await page.locator('.map-exits [data-portal]').first().click();
  await page.waitForURL('**/maps/100000000/**');
  await page.getByRole('heading',{name:'헤네시스',exact:true}).waitFor();

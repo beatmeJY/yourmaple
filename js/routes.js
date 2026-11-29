@@ -27,7 +27,7 @@ const allCategories = [
   // 물약 효율 순위(2026-11-28 사용자 요청).
   { id: "potion", label: "물약 효율", glyph: "물", icon: "https://maplestory.io/api/gms/100/item/2000000/icon?resize=2", hue: 15, routes: [{ id: "potions", label: "물약 효율" }] },
   // 현금·메소·포인트 가치 비교(2026-11-28 사용자 요청).
-  { id: "money", label: "현금·메소 계산", glyph: "₩", hue: 55, routes: [{ id: "meso-point", label: "현금·메소·포인트" }] },
+  { id: "money", label: "현금·메소 계산", glyph: "₩", icon: "img/meso-bundle.png", hue: 55, routes: [{ id: "meso-point", label: "현금·메소·포인트" }] },
   // 거래 내역은 아이템 정보 아래(2026-11-23 사용자 요청).
   { id: "trade", label: "거래 내역", glyph: "⇄", icon: "img/trade-icon.png", hue: 180, routes: [{ id: "trades", label: "거래 내역" }] },
   { id: "memo", label: "메모", glyph: "✎", hue: 340, routes: [{ id: "notes", label: "메모" }] },
