@@ -1,13 +1,14 @@
 import { escapeHtml, formatCount, readBig } from "../format.js";
 import { POTIONS, potionIcon } from "../potion-data.js";
-import { perUnitText, petPlan, rankPotions, PET_MAX, PET_STEP } from "../potion-calc.js";
+import { petPlan, rankPotions, PET_MAX, PET_STEP } from "../potion-calc.js";
 import { burstAt, sfx } from "../effects.js";
 import { getSupabase } from "../supabase-client.js";
 import { translateDbError } from "../db-error.js";
 import { notify } from "../toast.js";
 import { isLoggedIn } from "../session.js";
 
-// 물약 효율 순위(2026-11-28 사용자 요청). 상점 물약을 1만 회복에 드는 메소로 줄 세운다.
+// 물약 효율 순위(2026-11-28 사용자 요청). 상점 물약을 회복 1에 드는 메소로 줄 세운다
+// (2026-11-29 사용자 요청: 1만 회복당 메소보다 1당 비율을 주인공으로, 1만당은 보조로).
 // 묘묘 상점을 켜면 묘묘가 더 싼 물약은 묘묘 가격으로 계산하고 (묘묘)를 붙인다.
 // 2026-11-29 추가: 최소 회복량 버튼, 거래소 가격(물약마다 직접 적음, 셋 중 가장 싼 값으로 계산·(거래소) 표시),
 //   엘릭서 3종(거래소 전용), 펫 물약 세팅(목표 HP·MP → 권장 %와 안전/가성비 물약).
@@ -17,19 +18,20 @@ import { isLoggedIn } from "../session.js";
 const STORE_KEY = "maple-note-potions";
 const MARKET_KEY = "maple-note-potion-market";
 const TABS = [
-  { id: "hp", label: "HP", hint: "HP 1만 회복에 드는 메소" },
-  { id: "mp", label: "MP", hint: "MP 1만 회복에 드는 메소" },
-  { id: "both", label: "HP·MP 함께", hint: "HP+MP 합 1만 회복에 드는 메소" },
+  { id: "hp", label: "HP", hint: "HP 1 회복에 드는 메소" },
+  { id: "mp", label: "MP", hint: "MP 1 회복에 드는 메소" },
+  { id: "both", label: "HP·MP 함께", hint: "HP+MP 1 회복에 드는 메소" },
 ];
 const UNIT = 10000;
 // 회복량 버튼(2026-11-29 사용자 요청): 너무 적게 회복하는 물약은 의미가 없어 기준 이상만 본다. 0 = 전체.
 // HP·MP 함께 탭은 HP 기준을 HP·MP 각각에 쓴다.
 const MIN_STEPS = {
-  hp: [0, 100, 500, 1000, 2000, 4000, 5000],
-  mp: [0, 100, 1000, 2000, 4000, 5000, 8000],
+  hp: [0, 300, 500, 1000, 2000, 4000, 5000],
+  mp: [0, 300, 1000, 2000, 4000, 5000, 8000],
 };
+const DEFAULT_MIN = 300;
 const stepsOf = (tab) => (tab === "mp" ? MIN_STEPS.mp : MIN_STEPS.hp);
-const stepLabel = (value) => (value === 0 ? "전체" : value >= 10000 ? `${value / 10000}만` : value >= 1000 ? `${(value / 1000).toLocaleString("ko-KR")}천` : String(value));
+const stepLabel = (value) => (value === 0 ? "전체보기" : value >= 10000 ? `${value / 10000}만` : value >= 1000 ? `${(value / 1000).toLocaleString("ko-KR")}천` : String(value));
 // 목표 HP 빠른 입력: 파풀라투스 피해가 4천 미만, 분리 뒤 5천 미만(사용자 값)
 const TARGET_PRESETS = { hp: [{ value: 4000, label: "파풀라투스", sub: "4,000" }, { value: 5000, label: "분리 후", sub: "5,000" }], mp: [] };
 const SOURCE_NAME = { shop: "상점", myo: "묘묘", market: "거래소" };
@@ -86,6 +88,8 @@ function badges(potion) {
 
 const sourceMark = (source) => (source === "myo" ? '<em class="pt-myo-mark">(묘묘)</em>' : source === "market" ? '<em class="pt-market-mark">(거래소)</em>' : "");
 const nameWithMark = (row) => `${escapeHtml(row.potion.name)}${sourceMark(row.source)}`;
+// 1당 메소: 1 근처에서 순위가 갈리므로 소수 셋째 자리까지(1.006 · 1.009 · 1.010)
+const perOne = (row) => row.perUnit.toLocaleString("ko-KR", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 const costText = (row) => formatCount(Math.round(row.perUnit * UNIT));
 const icon = (potion, size) => `<img class="pt-icon" src="${escapeHtml(potionIcon(potion))}" alt="" width="${size}" height="${size}" loading="lazy" />`;
 
@@ -98,8 +102,8 @@ function podium(rows, tab) {
       <span class="pt-top-art">${icon(row.potion, 44)}</span>
       <strong class="pt-top-name">${nameWithMark(row)}</strong>
       <span class="pt-top-recover">${recoverText(row, tab)}</span>
-      <span class="pt-top-cost"><b>${costText(row)}</b><small>메소 / 1만</small></span>
-      <span class="pt-top-price">개당 ${formatCount(row.price)} 메소</span>
+      <span class="pt-top-cost"><b>${perOne(row)}</b><small>메소 / 회복 1</small></span>
+      <span class="pt-top-price"><span>1만 회복 ${costText(row)}</span><span>개당 ${formatCount(row.price)}</span></span>
     </li>`).join("")}</ol>`;
 }
 
@@ -107,10 +111,12 @@ export function render(root) {
   const stored = readJson(STORE_KEY);
   const state = {
     tab: TABS.some((tab) => tab.id === stored.tab) ? stored.tab : "hp",
-    useMyo: stored.useMyo === true,
+    // 2026-11-29 사용자 요청: 묘묘 상점은 기본 켜짐, 최소 회복량은 기본 300 이상.
+    // 예전 저장값(v 없음)은 고르지 않아도 꺼짐·전체가 저장됐으므로 무시하고, 새로 고른 값만 기억한다.
+    useMyo: stored.v === 2 ? stored.useMyo !== false : true,
     maxHp: readMax(stored.maxHp),
     maxMp: readMax(stored.maxMp),
-    min: Object.fromEntries(TABS.map((tab) => [tab.id, stepsOf(tab.id).includes(stored.min?.[tab.id]) ? stored.min[tab.id] : 0])),
+    min: Object.fromEntries(TABS.map((tab) => [tab.id, stored.v === 2 && stepsOf(tab.id).includes(stored.min?.[tab.id]) ? stored.min[tab.id] : DEFAULT_MIN])),
     planKind: stored.planKind === "mp" ? "mp" : "hp",
     target: { hp: readMax(stored.target?.hp) ?? 4000, mp: readMax(stored.target?.mp) },
     // 아슬한 세팅 답: { hp: { safe: { key, answer }, value: … }, mp: … }
@@ -132,7 +138,7 @@ export function render(root) {
         <div class="pt-head-copy">
           <p class="pt-kicker">물약 효율</p>
           <h1>물약 가성비 순위</h1>
-          <p>물약을 <b>1만 회복에 드는 메소</b>로 줄 세웠어요. 숫자가 작을수록 싸게 채워요. 거래소 가격을 적으면 상점·묘묘와 비교해 더 싼 값으로 계산해요.</p>
+          <p>물약을 <b>회복 1에 드는 메소</b>로 줄 세웠어요. 숫자가 작을수록 싸게 채워요. 거래소 가격을 적으면 상점·묘묘와 비교해 더 싼 값으로 계산해요.</p>
         </div>
       </header>
 
@@ -229,9 +235,9 @@ export function render(root) {
       <span class="pt-price is-${row.source}"><b>${formatCount(row.price)}</b><small>${SOURCE_NAME[row.source]} · 개당</small></span>
       <span class="pt-where">${sourcesHtml(potion, row.source)}</span>
       <span class="pt-eff">
-        <span class="pt-eff-num"><b>${costText(row)}</b><small>메소 / 1만</small></span>
+        <span class="pt-eff-num"><b>${perOne(row)}</b><small>메소 / 회복 1</small></span>
         <span class="pt-bar" aria-hidden="true"><i></i></span>
-        <span class="pt-eff-sub">1당 ${perUnitText(row.perUnit)}</span>
+        <span class="pt-eff-sub">1만 회복 ${costText(row)}</span>
       </span>
     </li>`;
   }
@@ -362,7 +368,7 @@ export function render(root) {
         const count = rankPotions(POTIONS, { tab: state.tab, useMyo: state.useMyo, max: m, minRecover: value, markets }).rows.length;
         const on = value === minNow;
         const plus = value && index === steps.length - 1 ? "+" : "";
-        return `<button type="button" role="radio" class="pt-min-chip" data-min="${value}" aria-checked="${on}" tabindex="${on ? 0 : -1}"${count || on ? "" : " disabled"} style="--i:${index}" aria-label="${value ? `${formatCount(value)} 이상` : "전체"} ${count}개"><b>${stepLabel(value)}${plus}</b><em>${count}</em></button>`;
+        return `<button type="button" role="radio" class="pt-min-chip" data-min="${value}" aria-checked="${on}" tabindex="${on ? 0 : -1}"${count || on ? "" : " disabled"} style="--i:${index}" aria-label="${value ? `${formatCount(value)} 이상` : "전체보기"} ${count}개"><b>${stepLabel(value)}${plus}</b><em>${count}</em></button>`;
       })
       .join("");
 
@@ -386,7 +392,7 @@ export function render(root) {
       .join("") + (marketNote ? `<p class="pt-market-note">${escapeHtml(marketNote)}</p>` : "");
 
     paintPlan();
-    writeJson(STORE_KEY, { tab: state.tab, useMyo: state.useMyo, maxHp: state.maxHp, maxMp: state.maxMp, min: state.min, planKind: state.planKind, target: state.target, risk: state.risk });
+    writeJson(STORE_KEY, { v: 2, tab: state.tab, useMyo: state.useMyo, maxHp: state.maxHp, maxMp: state.maxMp, min: state.min, planKind: state.planKind, target: state.target, risk: state.risk });
   }
 
   // ── 거래소 가격 읽기·쓰기 ─────────────────────────────────
