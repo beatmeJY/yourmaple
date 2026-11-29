@@ -133,3 +133,8 @@ export function portalFrame(kind, elapsed = 0) {
   for (const frame of frames) { if (time < frame.delay) return frame; time -= frame.delay; }
   return frames[0];
 }
+
+// 동작 종류(t)와 외형은 별개다. 저장된 외형(h)을 우선하고, 없으면 보임(v)만 사용한다.
+export function isHiddenPortal(portal) {
+  return typeof portal.h === "boolean" ? portal.h : portal.v === false;
+}

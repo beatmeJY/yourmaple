@@ -1,6 +1,6 @@
 // 맵 정보(2026-11-23 사용자 요청): 우리 도감 몬스터가 나오는 맵만 보여 준다(맵 자체는 수집한 맵 전부를 DB 에 둔다, sql/076).
 // 이름은 수집한 한국어 이름, 틀리면 관리자가 "맵 수정"으로 고친다. 그림은 맵마다 정해진 버전(render.v·minimap.v)으로 공개 게임 데이터 서버에서 받는다.
-import { PORTAL_ART, portalFrame } from "../map-portal-art.js";
+import { PORTAL_ART, portalFrame, isHiddenPortal } from "../map-portal-art.js";
 import { canReviewCatalog } from "../catalog-review.js";
 import { catalogError } from "../catalog.js";
 import { catalogRpc, clearCatalogCache } from "../catalog-api.js";
@@ -135,7 +135,6 @@ const frameOf = (art, minimap) => art?.w > 0 && art?.h > 0 ? { w: art.w, h: art.
   : minimap?.w > 0 && minimap?.h > 0 ? { w: minimap.w, h: minimap.h, dx: minimap.cx, dy: minimap.cy } : null;
 const at = (frame, x, y) => ({ left: clamp((x + frame.dx) / frame.w), top: clamp((y + frame.dy) / frame.h) });
 const portalLabel = p => `${p.to_name ?? `맵 ${p.to}`}${p.to_street ? ` · ${p.to_street}` : ""}`;
-const isHiddenPortal = p => p.v === false || ![2, 7].includes(Number(p.t));
 
 // 맵 그림 위에 포탈(누르면 이동)과 몬스터 그림(나오는 위치)을 올린다.
 // 전체 그림 기준점이 있으면 전체 그림, 없으면 미니맵 기준, 둘 다 없으면 그림만(위치 표시 없음).

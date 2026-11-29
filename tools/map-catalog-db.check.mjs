@@ -80,11 +80,11 @@ assert.equal(await as("anon", "0", async () => (await db.query("select public.ca
 
 // 2-1) 미니맵·포탈·등장 위치: 포탈에 목적지 이름을 붙이고 없는 목적지는 빼며, 지운 몬스터 위치는 숨긴다.
 await db.exec(`update public.catalog_maps set minimap='{"cx":530,"cy":1278,"w":2317,"h":1832,"mag":4}',
-  portals='[{"n":"east00","x":1625,"y":216,"to":100000000,"tp":"west00","t":2},{"n":"in00","x":958,"y":-851,"to":5,"tp":"st00","t":3}]',
+  portals='[{"n":"east00","x":1625,"y":216,"to":100000000,"tp":"west00","t":2,"h":true},{"n":"in00","x":958,"y":-851,"to":5,"tp":"st00","t":3}]',
   spawns='[{"m":"100100","x":157,"y":215},{"m":"999","x":1,"y":2},{"m":"없음","x":3,"y":4}]' where source_id=104010000`);
 const rich = await as("anon", "0", async () => (await db.query("select public.catalog_map_detail(null,104010000) r")).rows[0].r);
 assert.deepEqual(rich.minimap, { cx: 530, cy: 1278, w: 2317, h: 1832, mag: 4 });
-assert.deepEqual(rich.portals, [{ n: "east00", x: 1625, y: 216, to: 100000000, tp: "west00", t: 2, to_name: "헤네시스", to_street: "빅토리아로드" }], "목적지 이름, 없는 맵 포탈은 빠짐");
+assert.deepEqual(rich.portals, [{ n: "east00", x: 1625, y: 216, to: 100000000, tp: "west00", t: 2, h: true, to_name: "헤네시스", to_street: "빅토리아로드" }], "목적지 이름, 없는 맵 포탈은 빠짐");
 assert.deepEqual(rich.spawns.map(s => [s.x, s.y, s.monster_id]), [[157, 215, snail]], "지운 몬스터·없는 몬스터 위치는 빠짐");
 const town = await as("anon", "0", async () => (await db.query("select public.catalog_map_detail(null,100000000) r")).rows[0].r);
 assert.deepEqual([town.map.name, town.monsters.length, town.portals, town.minimap], ["헤네시스", 0, [], null], "몬스터 없는 마을도 상세는 열림");

@@ -63,6 +63,8 @@ try {
  }
  await page.waitForFunction(()=>[...document.querySelectorAll('.map-spawn img')].length>0&&[...document.querySelectorAll('.map-spawn img')].every(x=>x.complete&&x.naturalWidth>8&&x.closest('a').style.getPropertyValue('--mob-w')));
  const check=async(minimap=false)=>{
+  // 폭 변경 뒤 ResizeObserver가 원본 배율을 다시 적용할 때까지 기다린다.
+  await page.waitForFunction(minimap=>{const stage=document.querySelector('[data-stage]');if(!stage)return false;const scale=minimap?.5:stage.clientWidth/Number(stage.dataset.frameWidth);return [...document.querySelectorAll('.map-spawn img')].filter(i=>i.complete&&i.naturalWidth>8).every(i=>Math.abs(i.getBoundingClientRect().width/i.naturalWidth-scale)<.002);},minimap);
   const list=await dims();assert.ok(list.length>2);
   const scale=await page.locator('[data-stage]').evaluate(el=>el.clientWidth/Number(el.dataset.frameWidth));
   for(const d of list){assert.ok(Math.abs(d.w/d.nw-(minimap?.5:scale))<.002);assert.ok(Math.abs(d.h/d.nh-(minimap?.5:scale))<.002);}
@@ -122,6 +124,16 @@ try {
  assert.equal(await moneyIcon.count(),1);
  await moneyIcon.evaluate(img=>img.decode());
  assert.equal(await moneyIcon.evaluate(img=>img.naturalWidth),31,'현금·메소 메뉴 실제 아이콘 로딩');
+ // 일반/히든 외형은 동작 종류와 독립적으로 무대·이동 목록에 같이 반영된다.
+ for(const width of [1280,375]){
+  await page.setViewportSize({width,height:900});
+  for(const [t,h,hidden] of [[1,false,false],[3,false,false],[8,false,false],[9,false,false],[10,false,false],[2,true,true],[1,null,false]]){
+   await page.evaluate(({t,h})=>{const db=JSON.parse(localStorage.getItem('ym-mock-db'));const p=db.catalog_maps.find(x=>x.source_id===100010000).portals[0];Object.assign(p,{t,v:true});if(h===null)delete p.h;else p.h=h;localStorage.setItem('ym-mock-db',JSON.stringify(db));},{t,h});
+   await page.reload();await page.locator('.map-portal[data-portal="0"]').waitFor();
+   assert.equal(await page.locator('.map-portal[data-portal="0"]').getAttribute('data-portal-art'),hidden?'hidden':'normal');
+   assert.equal(await page.locator('.map-exit[data-portal="0"]').evaluate(el=>el.classList.contains('is-hidden')),hidden);
+  }
+ }
  await page.locator('.map-exits [data-portal]').first().click();
  await page.waitForURL('**/maps/100000000/**');
  await page.getByRole('heading',{name:'헤네시스',exact:true}).waitFor();
