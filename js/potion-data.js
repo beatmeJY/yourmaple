@@ -1,7 +1,7 @@
 // 물약 효율 화면에 쓰는 상점 물약 자료(2026-11-28 정리).
 // hp·mp: 한 개로 회복하는 양. hpPct·mpPct: 최대 HP·MP의 %로 회복(cap = 최대치가 1만을 넘을 때 회복하는 고정량).
 // price·npc·map: 일반 상점 중 가장 싼 곳. myo: 묘묘 상점(루디브리엄 고양이 상점) 가격, 안 팔면 없음.
-// 가격은 공개 상점 자료와 사용자 캡처(묘묘·캄퐁 마을, 2026-11-28)를 그대로 옮겼다.
+// 가격은 공개 상점 자료와 사용자 캡처(묘묘·캄퐁 마을, 2026-11-28)를 그대로 옮겼다. 말레이시아 음식 묘묘 가격은 2026-12-07 패치 값(사용자 제공).
 // 회복량은 공용 도감 효과 문구 기준(치킨 카피탄·미 시암은 사용자가 확인한 값).
 // 엘릭서 3종(2026-11-29 사용자 요청)은 상점에서 팔지 않아 price 가 없다. 거래소 가격을 적어야 순위·세팅에 들어간다(market: true).
 // 회복이 아니라 능력치만 올리는 음식(나시 르막·로티 프라타·꾸이·사이다·명사수의 물약)은 넣지 않는다.
@@ -33,12 +33,12 @@ export const POTIONS = [
   { id: 2001001, name: "쭈쭈바", hp: 2000, price: 2185, npc: "미스키", map: "루디브리엄", myo: 2185 },
   { id: 2020012, name: "살살녹는 치즈", hp: 4000, price: 4500, npc: "톨이", map: "시간의 통로", myo: 4270 },
   { id: 2020013, name: "순록의 우유", hp: 5000, price: 5600, npc: "페퍼", map: "지구방위본부", myo: 5320 },
-  { id: 2022203, name: "락사", hp: 800, price: 850, ...MALAYSIA, myo: 808 },
-  { id: 2022204, name: "호키엔 미", hp: 1200, price: 1280, ...MALAYSIA, myo: 1220 },
-  { id: 2022205, name: "당근 케이크", hp: 1800, price: 1920, ...MALAYSIA, myo: 1820 },
-  { id: 2022206, name: "치킨 라이스", hp: 2200, price: 2340, ...MALAYSIA, myo: 2220 },
-  { id: 2022207, name: "사테", hp: 2600, price: 2770, ...MALAYSIA, myo: 2630 },
-  { id: 2022476, name: "치킨 카피탄", hp: 4000, price: 4260, ...MALAYSIA, myo: 4070, icon: "GMS/255" },
+  { id: 2022203, name: "락사", hp: 800, price: 850, ...MALAYSIA, myo: 841 },
+  { id: 2022204, name: "호키엔 미", hp: 1200, price: 1280, ...MALAYSIA, myo: 1267 },
+  { id: 2022205, name: "당근 케이크", hp: 1800, price: 1920, ...MALAYSIA, myo: 1900 },
+  { id: 2022206, name: "치킨 라이스", hp: 2200, price: 2340, ...MALAYSIA, myo: 2316 },
+  { id: 2022207, name: "사테", hp: 2600, price: 2770, ...MALAYSIA, myo: 2742 },
+  { id: 2022476, name: "치킨 카피탄", hp: 4000, price: 4260, ...MALAYSIA, myo: 4217, icon: "GMS/255" },
   { id: 2002021, name: "혼스터", hpPct: 60, hpCap: 6000, price: 6700, npc: "미키", map: "뉴리프시티" },
 
   // MP만
@@ -57,11 +57,11 @@ export const POTIONS = [
   { id: 2001002, name: "팥빙수", mp: 2000, price: 3800, npc: "미스키", map: "루디브리엄", myo: 3800 },
   { id: 2020014, name: "새벽의 이슬", mp: 4000, price: 7695, npc: "페퍼", map: "지구방위본부", myo: 7695 },
   { id: 2020015, name: "황혼의 이슬", mp: 5000, price: 9690, npc: "페퍼", map: "지구방위본부", myo: 9690 },
-  { id: 2022208, name: "구아바", mp: 500, price: 1020, ...MALAYSIA, myo: 970 },
-  { id: 2022209, name: "람부탄", mp: 800, price: 1630, ...MALAYSIA, myo: 1567 },
-  { id: 2022210, name: "용과", mp: 1600, price: 3360, ...MALAYSIA, myo: 3240 },
-  { id: 2022211, name: "두리안", mp: 3200, price: 6530, ...MALAYSIA, myo: 6160 },
-  { id: 2022477, name: "미 시암", mp: 4000, price: 8160, ...MALAYSIA, myo: 7695, icon: "GMS/255" },
+  { id: 2022208, name: "구아바", mp: 500, price: 1020, ...MALAYSIA, myo: 1010 },
+  { id: 2022209, name: "람부탄", mp: 800, price: 1630, ...MALAYSIA, myo: 1613 },
+  { id: 2022210, name: "용과", mp: 1600, price: 3360, ...MALAYSIA, myo: 3326 },
+  { id: 2022211, name: "두리안", mp: 3200, price: 6530, ...MALAYSIA, myo: 6465 },
+  { id: 2022477, name: "미 시암", mp: 4000, price: 8160, ...MALAYSIA, myo: 8078, icon: "GMS/255" },
   { id: 2002020, name: "마나불", mpPct: 60, mpCap: 6000, price: 12200, npc: "미키", map: "뉴리프시티" },
 
   // HP·MP 둘 다

@@ -245,8 +245,8 @@ export function render(root) {
           <div class="pt-prow">
             <div class="pt-plab"><b>내 최대치</b></div>
             <div class="pt-maxes">
-              <label class="pt-gf pt-gf-max is-hp"><i class="is-hp">HP</i><input data-max="hp" inputmode="numeric" autocomplete="off" placeholder="10000" aria-label="내 최대 HP" /></label>
-              <label class="pt-gf pt-gf-max is-mp"><i class="is-mp">MP</i><input data-max="mp" inputmode="numeric" autocomplete="off" placeholder="12000" aria-label="내 최대 MP" /></label>
+              <label class="pt-gf pt-gf-max is-hp"><i class="is-hp">HP</i><input data-max="hp" inputmode="numeric" autocomplete="off" placeholder="최대 HP" aria-label="내 최대 HP" /></label>
+              <label class="pt-gf pt-gf-max is-mp"><i class="is-mp">MP</i><input data-max="mp" inputmode="numeric" autocomplete="off" placeholder="최대 MP" aria-label="내 최대 MP" /></label>
             </div>
           </div>
           <div class="pt-prow">

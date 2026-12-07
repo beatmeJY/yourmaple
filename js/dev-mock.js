@@ -484,6 +484,24 @@ function mockQuestReviews() {
   return reviews;
 }
 
+// sql/091 흉내: 선행·다음으로 이어진 퀘스트 묶음(2개 이상). source_id → {root 가장 작은 번호, first 첫 퀘스트, step 단계}.
+function mockQuestChains(live) {
+  const ids=new Set(live.map(t=>t.source_id)), edges=[];
+  for(const t of live){for(const p of t.prerequisites)if(ids.has(p)&&p!==t.source_id)edges.push([p,t.source_id]);for(const n of t.next_quests)if(ids.has(n)&&n!==t.source_id)edges.push([t.source_id,n]);}
+  const nodes=[...new Set(edges.flat())], label=new Map(nodes.map(n=>[n,n])), step=new Map(nodes.map(n=>[n,0]));
+  for(let changed=true,i=0;changed&&i<=nodes.length;i++){changed=false;for(const [a,b] of edges){const m=Math.min(label.get(a),label.get(b));if(label.get(a)!==m){label.set(a,m);changed=true;}if(label.get(b)!==m){label.set(b,m);changed=true;}}}
+  for(let changed=true,i=0;changed&&i<=nodes.length;i++){changed=false;for(const [a,b] of edges){const v=step.get(a)+1;if(v>step.get(b)&&v<=nodes.length){step.set(b,v);changed=true;}}}
+  const by=new Map(live.map(t=>[t.source_id,t])), out=new Map();
+  for(const root of new Set(label.values())){const members=nodes.filter(n=>label.get(n)===root).sort((a,b)=>step.get(a)-step.get(b)||(by.get(a).min_level??999)-(by.get(b).min_level??999)||a-b);
+    for(const n of members)out.set(n,{root,first:members[0],step:step.get(n)});}
+  return out;
+}
+function mockQuestHit(t, query, lv) {
+  const norm=v=>String(v??"").replace(/\s+/g,"").toLowerCase(), q=norm(query);
+  return (!q||String(t.source_id)===String(query).trim()||norm(`${t.name}${t.start_npc?.n??""}${t.end_npc?.n??""}${t.region??""}`).includes(q)||[...t.conditions,...t.reward_items].some(x=>norm(x.n).includes(q)))
+    &&(lv==null||((t.min_level==null||t.min_level<=lv)&&(t.max_level==null||t.max_level>=lv)));
+}
+
 // 퀘스트 정보(sql/077 흉내). 처음 열면 연습용 퀘스트 5개를 넣는다. 스티지·맵은 가짜 도감 것과 이어진다.
 function mockQuests() {
   const quests = rowsOf("catalog_quests");
@@ -506,8 +524,13 @@ function mockQuests() {
       { source_id: 9000004, name: "연습용 기사단 수련", min_level: 10, reward_exp: 500, start_npc: npc(1101000, "키넌"), region: "에레브", jobs: [1000, 1100, 1200, 1300, 1400, 1500],
         conditions: [{ m: "9999990", c: 5, n: "그림 없는 시험 몬스터" }] },
       { source_id: 9000005, name: "연습용 레벨 없는 퀘스트", start_npc: npc(9010000, "메이플 운영자"), reward_meso: 100 },
+      { source_id: 9000006, name: "연습용 요정의 부탁", min_level: 15, reward_exp: 1200, start_npc: npc(1032001, "그렌델"), region: "엘리니아", region_group: "빅토리아 아일랜드" },
+      { source_id: 9000007, name: "연습용 구름 공원 산책", min_level: 35, reward_exp: 9000, reward_meso: 2000, start_npc: npc(2012000, "루디"), region: "오르비스", region_group: "엘나스 산맥" },
+      { source_id: 9000008, name: "연습용 결혼식 초대장", min_level: 10, reward_meso: 500, start_npc: npc(9201000, "모이라"), region: "웨딩빌리지" },
+      { source_id: 9000009, name: "연습용 엘리니아 심부름", min_level: 32, reward_exp: 4000, start_npc: npc(1032001, "그렌델"), region: "엘리니아", prerequisites: [9000003] },
+      { source_id: 9000010, name: "연습용 헤네시스 마무리", min_level: 32, reward_exp: 4500, start_npc: npc(1012100, "헬레나"), region: "헤네시스", prerequisites: [9000003] },
     ];
-    sample.forEach((q, i) => quests.push({ ...base, ...q, id: `c0000000-0000-4000-8000-00000000000${i + 1}`, updated_at: iso(-3) }));
+    sample.forEach((q, i) => quests.push({ ...base, ...q, id: `c0000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`, updated_at: iso(-3) }));
     save();
   }
   return quests;
@@ -651,6 +674,30 @@ const RPCS = {
     const regions={};for(const t of matched)regions[t.region??""]=(regions[t.region??""]??0)+1;
     return {rows:filtered.slice(p_page*24,p_page*24+24).map(t=>({id:t.id,source_id:t.source_id,name:t.name,min_level:t.min_level,max_level:t.max_level,jobs:t.jobs,reward_exp:t.reward_exp,reward_meso:t.reward_meso,region:t.region,start_npc:t.start_npc,
       condition_count:t.conditions.length,reward_count:t.reward_items.length,rewards:t.reward_items.slice(0,4),chain:t.prerequisites.length+t.next_quests.length>0})),total:filtered.length,regions,revision:1};
+  },
+  // sql/090·091 흉내: 연속 퀘스트는 첫 퀘스트 기준 한 장, 지역 여러 개·고른 캐릭터의 완료 여부.
+  catalog_quest_board({p_query="",p_regions=null,p_level=null,p_page=0,p_character_id=null,p_status="all"}={}) {
+    const lv=Number(p_level)>=1?Number(p_level):null, regions=Array.isArray(p_regions)&&p_regions.length?p_regions:null;
+    const done=new Set(rowsOf("character_catalog_quests").filter(r=>p_character_id&&r.character_id===p_character_id).map(r=>Number(r.quest_source_id)));
+    const live=mockQuests().filter(t=>!t.deleted_at), chains=mockQuestChains(live), by=new Map(live.map(t=>[t.source_id,t]));
+    const groups=new Map();
+    for(const t of live){const m=chains.get(t.source_id), key=m?m.root:t.source_id;const g=groups.get(key)??groups.set(key,{key,m,list:[]}).get(key);g.list.push({t,step:m?.step??0,done:done.has(t.source_id),hit:mockQuestHit(t,p_query,lv)});}
+    const items=[...groups.values()].map(g=>{const first=by.get(g.m?g.m.first:g.key);return {...g,first,region:first.region??"",n:g.list.length,doneN:g.list.filter(x=>x.done).length,hits:g.list.filter(x=>x.hit).length,hitDone:g.list.filter(x=>x.hit&&x.done).length};}).filter(i=>i.hits>0);
+    const pos=i=>regions?regions.indexOf(i.region):0;
+    const filtered=items.filter(i=>(!regions||regions.includes(i.region))&&(p_status==="all"||!["todo","done"].includes(p_status)||(p_status==="done"?i.doneN===i.n:i.doneN<i.n)))
+      .sort((a,b)=>pos(a)-pos(b)||(a.first.min_level??999)-(b.first.min_level??999)||a.first.name.localeCompare(b.first.name));
+    const regionCount={},doneCount={};for(const i of items){regionCount[i.region]=(regionCount[i.region]??0)+i.hits;if(i.hitDone)doneCount[i.region]=(doneCount[i.region]??0)+i.hitDone;}
+    return {rows:filtered.slice(p_page*24,p_page*24+24).map(i=>{const t=i.first;const row={id:t.id,source_id:t.source_id,name:t.name,min_level:t.min_level,max_level:t.max_level,jobs:t.jobs,reward_exp:t.reward_exp,reward_meso:t.reward_meso,region:t.region,start_npc:t.start_npc,
+      condition_count:t.conditions.length,reward_count:t.reward_items.length,rewards:t.reward_items.slice(0,4),chain:t.prerequisites.length+t.next_quests.length>0,done:i.doneN===i.n};
+      if(!i.m)return row;const levels=i.list.map(x=>x.t.min_level).filter(v=>v!=null);const next=i.list.filter(x=>!x.done).sort((a,b)=>a.step-b.step||(a.t.min_level??999)-(b.t.min_level??999)||a.t.source_id-b.t.source_id)[0]?.t;
+      return {...row,chain_root:i.key,chain_size:i.n,chain_done:i.doneN,chain_hits:i.hits,chain_hit_done:i.hitDone,chain_levels:[levels.length?Math.min(...levels):null,levels.length?Math.max(...levels):null],next:next?{source_id:next.source_id,name:next.name,min_level:next.min_level,region:next.region}:null};}),
+      total:filtered.length,regions:regionCount,done_regions:doneCount,revision:1};
+  },
+  catalog_quest_chain({p_root,p_character_id=null,p_query="",p_level=null}={}) {
+    const lv=Number(p_level)>=1?Number(p_level):null, live=mockQuests().filter(t=>!t.deleted_at), chains=mockQuestChains(live);
+    const done=new Set(rowsOf("character_catalog_quests").filter(r=>p_character_id&&r.character_id===p_character_id).map(r=>Number(r.quest_source_id)));
+    return live.filter(t=>chains.get(t.source_id)?.root===Number(p_root)).map(t=>({t,m:chains.get(t.source_id)})).sort((a,b)=>a.m.step-b.m.step||(a.t.min_level??999)-(b.t.min_level??999)||a.t.source_id-b.t.source_id)
+      .map(({t,m})=>({source_id:t.source_id,name:t.name,min_level:t.min_level,max_level:t.max_level,region:t.region,start_npc:t.start_npc,jobs:t.jobs,reward_exp:t.reward_exp,step:m.step,first:m.first===t.source_id,done:done.has(t.source_id),hit:mockQuestHit(t,p_query,lv)}));
   },
   catalog_quest_detail({p_id=null,p_source_id=null}={}) {
     const all=mockQuests().filter(x=>!x.deleted_at), t=all.find(x=>x.id===p_id||(p_source_id!=null&&x.source_id===Number(p_source_id)));

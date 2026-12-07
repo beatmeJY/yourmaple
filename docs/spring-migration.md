@@ -77,3 +77,6 @@
 - 2026-11-29 (Codex) 맵 검색 `catalog_search_maps`는087부터 몬스터 없는 마을·쉼터도 포함한다. Spring 이전 시 빈 몬스터 배열·0개·null 레벨·몬스터 이름 검색/지역/페이지 나눔을 유지한다. 088은 원본 검증값의 일회성 데이터 보완이며 새 서버 작업은 아니다. [문서·실측]
 
 - 2026-12-07 (Codex) SQL089는 몬스터 없는 맵367곳의 일회성 좌표/포탈 데이터 보정이며 새 서버 작업은 아니다. Spring 이전 시 render 버전의 소수점 허용과 포탈u(위치미검증/그림밖)·c(진행조건)·h(외형)를 그대로 반환하고, 미검증 위치를 강제로 그리지 않는 화면 계약을 유지한다. [문서·실측]
+
+- 2026-12-07 (Claude) 퀘스트 정보 캐릭터별 체크 `sql/090`: 표 `character_catalog_quests`(본인 행 RLS, 본인 캐릭터만 넣는 트리거 `check_catalog_quest_character`)와 목록 함수 `catalog_quest_board`(검색어·레벨·여러 지역·고른 캐릭터 완료 여부·지역별 완료 개수·완료 거르기). Spring 이전 시 지역 순서대로 정렬·비로그인은 모두 안 깬 것으로 돌려주는 규칙을 유지한다.
+- 2026-12-07 (Claude) 연속 퀘스트 묶음 `sql/091`: 묶음 표 `catalog_quest_chain_members`와 다시 만들기 함수 `catalog_quest_chains_rebuild`(선행·다음 연결로 묶고 단계 = 가장 긴 선행 경로), `catalog_quests` 변경 트리거 `catalog_quests_chains`, 목록 함수 `catalog_quest_board`를 묶음 단위로 바꿈(첫 퀘스트 지역·하나라도 안 깼으면 안 깬 것·검색에 맞는 퀘스트가 하나라도 있으면 보임), 펼친 목록 함수 `catalog_quest_chain`. Spring 이전 시 퀘스트 저장 뒤 묶음을 다시 계산하는 서비스로 옮긴다.
