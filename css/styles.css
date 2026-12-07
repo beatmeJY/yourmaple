@@ -14553,6 +14553,7 @@ button.ym-feature-main { padding: 0; font: inherit; text-align: left; background
 .glyph-icon[src="img/quest-icon.png"] { --icon-scale: 1.241; }
 .glyph-icon[src="img/trade-icon.png"] { --icon-scale: 1.046; --icon-x: -0.85%; --icon-y: 1.15%; }
 .glyph-icon[src="img/monster-icon.png"] { --icon-scale: 1.197; --icon-x: -2.4%; --icon-y: -1.45%; }
+.glyph-icon[src="img/map-victoria.png"] { image-rendering: auto; border-radius: 3px; } /* 그린 지도를 줄인 그림이라 도트 확대 대신 부드럽게(2026-12-07) */
 
 /* 계정 메뉴 얼굴: 업로드한 그림 비율을 유지하며 전체 얼굴을 보여 준다. */
 .glyph-icon.account-menu-face { object-fit: contain; --icon-scale: 1; }

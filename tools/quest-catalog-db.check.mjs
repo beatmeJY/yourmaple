@@ -132,9 +132,16 @@ if (fs.existsSync(real)) {
     assert.deepEqual([fix.min_level, fix.start_npc.id, fix.end_npc.id, fix.reward_method], [30, 2040003, 2040003, "random"]);
     assert.deepEqual(fix.reward_items.map(x => [x.i, x.r]), [["2040708", 1], ["2040707", 1], ["2040705", 1], ["2040704", 1]]);
   }
-  // 2026-11-24 원본 v83 완료 조건·선행 레벨: 스노우맨 저지는 90레벨(설원의 거대 생물에서 이어짐)·스노우맨 1마리, 네로를 지켜라는 몬스터 3종 각 50마리
+  // 2026-11-24 원본 v83 완료 조건: 스노우맨 저지는 스노우맨 1마리, 네로를 지켜라는 몬스터 3종 각 50마리.
+  // 레벨은 원본에 칸이 없어 추정하지 않고 사용자 값 90(manual-fixes.json, 2026-12-07 [진술]).
   const snow = (await db.query("select min_level,conditions from catalog_quests where source_id=3109")).rows[0];
   if (snow) assert.deepEqual([snow.min_level, snow.conditions.map(x => [x.m, x.c])], [90, [["8220001", 1]]]);
+  // 사용자 값(manual-fixes.json): 스텀프 조사 18레벨·괴목 스텀피 35레벨
+  const stump = (await db.query("select source_id, min_level from catalog_quests where source_id in (2145, 2146) order by source_id")).rows;
+  if (stump.length) assert.deepEqual(stump.map(r => r.min_level), [18, 35]);
+  // 사용자 값(2026-12-07): 전령 퀘스트·볏섬·봉인 의식
+  const lv = (await db.query("select min_level from catalog_quests where source_id in (2097, 2120, 2121, 3242, 3243, 3602, 3605) order by source_id")).rows;
+  if (lv.length) assert.deepEqual(lv.map(r => r.min_level), [50, 8, 8, 50, 50, 37, 37]);
   const nero = (await db.query("select conditions from catalog_quests where source_id=3064")).rows[0];
   if (nero) assert.deepEqual(nero.conditions.map(x => [x.i ?? `m${x.m}`, x.c]), [["4000073", 50], ["m3210200", 50], ["m3210201", 50], ["m3210202", 50]]);
 }
