@@ -18750,3 +18750,77 @@ a.qc-chain-link:hover, a.qc-chain-link:focus-visible { transform: translateY(-2p
   .qc-picker, .qc-pick-card, .qc-who-bar, .qc-area, .qc-group-head, .qc-cell, .qc-cell.just-done .qc-check, .qc-done-toggle.is-done .qc-done-box { animation: none; }
   .qc-pick-card, .qc-area, .qc-check, .qc-done-toggle, .qc-who-gauge i, .qc-area-gauge i, .qc-mine i, .qc-mine i::after, .qc-cell.is-other-job .qc-card { transition: none; }
 }
+
+/* 2026-12-07 시작 레벨 확인(관리자 전용, js/pages/quest-levels.js) */
+.ql-list { display: grid; gap: 10px; }
+.ql-card { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 16px; align-items: center; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--line); animation: ym-fade-up .3s var(--ease-out) both; animation-delay: calc(min(var(--i), 16) * 30ms); transition: border-color .3s, box-shadow .3s; }
+.ql-card.is-saved { border-color: color-mix(in srgb, var(--gain) 55%, var(--line)); box-shadow: 0 0 22px -10px var(--gain); }
+.ql-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ql-title a { color: var(--text); text-decoration: none; }
+.ql-title a:hover strong { color: var(--gold); }
+.ql-done { padding: 1px 8px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--gain) 20%, transparent); color: var(--gain); font-size: 11px; font-weight: 800; }
+.ql-pre { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 0; font-size: 12px; }
+.ql-pre > span { color: var(--muted); }
+.ql-pre a { padding: 2px 9px; border-radius: var(--radius-pill); border: 1px solid var(--line); color: var(--text-soft); text-decoration: none; }
+.ql-pre a:hover { border-color: rgba(255, 255, 255, .25); color: var(--text); }
+.ql-pre small { color: var(--muted); }
+.ql-levels { display: flex; gap: 14px; }
+.ql-levels span { display: grid; gap: 2px; text-align: center; min-width: 74px; }
+.ql-levels small { color: var(--muted); font-size: 11px; }
+.ql-levels b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.ql-guess { color: var(--gold); }
+.ql-form { display: flex; gap: 8px; }
+.ql-form input { width: 112px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, .05); color: var(--text); font: inherit; font-size: 15px; }
+.ql-form input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 20%, transparent); }
+@media (max-width: 760px) {
+  .ql-card { grid-template-columns: 1fr; gap: 10px; }
+  .ql-levels { justify-content: flex-start; }
+  .ql-form label { flex: 1; }
+  .ql-form input { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { .ql-card { animation: none; transition: none; } }
+
+/* 2026-12-07 퀘스트 목록 한 줄에 하나 + 줄마다 받을 수 있는 내 캐릭터 칩(js/pages/quest-catalog.js charChips) */
+.qc-page .qc-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.qc-cell:not(.qc-chain-cell) { grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; border-radius: 16px; }
+.qc-cell:not(.qc-chain-cell) > .qc-card { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; grid-template-areas: "top npc foot" "name npc foot" "jobs goal foot"; align-items: center; column-gap: 16px; row-gap: 4px; padding: 11px 16px; border-radius: 16px; }
+.qc-cell:not(.qc-chain-cell) .qc-card-top { grid-area: top; }
+.qc-cell:not(.qc-chain-cell) .qc-card h2 { grid-area: name; -webkit-line-clamp: 1; font-size: 15px; }
+.qc-cell:not(.qc-chain-cell) .qc-card-npc { grid-area: npc; }
+.qc-cell:not(.qc-chain-cell) .qc-card-jobs { grid-area: jobs; }
+.qc-cell:not(.qc-chain-cell) .qc-card-goal { grid-area: goal; }
+.qc-cell:not(.qc-chain-cell) .qc-card-foot { grid-area: foot; margin: 0; justify-content: flex-end; }
+.qc-cell.has-chips > .qc-card { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.qc-cchips { display: flex; flex-wrap: wrap; align-content: center; align-items: center; gap: 6px; max-width: 360px; padding: 8px 12px; border: 1px solid var(--line); border-left: 1px dashed var(--line); border-radius: 0 16px 16px 0; background: rgba(255, 255, 255, .025); }
+.qc-cchips-none { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+.qc-cchip { --job-color: var(--qc-hue); display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px 3px 3px; border-radius: var(--radius-pill); border: 1px solid color-mix(in srgb, var(--job-color) 35%, var(--line)); background: rgba(10, 10, 20, .3); color: var(--text-soft); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; transition: transform .25s var(--spring), border-color .2s, background .2s, color .2s, box-shadow .25s; }
+.qc-cchip:hover { transform: translateY(-1px); color: var(--text); border-color: color-mix(in srgb, var(--job-color) 70%, transparent); }
+.qc-cchip:active { transform: scale(.95); }
+.qc-cchip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.qc-cchip-face { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; overflow: hidden; background: color-mix(in srgb, var(--job-color) 25%, transparent); font-size: 11px; }
+.qc-cchip-face img { width: 100%; height: 100%; object-fit: cover; }
+.qc-cchip-face .qc-who-initial { font-size: 11px; }
+.qc-cchip-name { max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qc-cchip-box { width: 16px; height: 16px; display: grid; place-items: center; border-radius: 5px; border: 1.5px dashed color-mix(in srgb, var(--qc-hue) 55%, var(--line)); color: transparent; }
+.qc-cchip-box svg { width: 12px; height: 12px; }
+.qc-cchip.is-done { border-color: var(--qc-hue); background: color-mix(in srgb, var(--qc-hue) 16%, transparent); color: #f1ffd8; }
+.qc-cchip.is-done .qc-cchip-box { border: 1.5px solid var(--qc-hue); background: var(--qc-hue); color: #142006; }
+.qc-cchip.just-done { animation: qc-check-pop .5s var(--spring); }
+.qc-cchip[aria-busy="true"] { opacity: .6; }
+.qc-cm .qc-cchips { margin-left: auto; border: 0; padding: 0; background: none; max-width: 50%; justify-content: flex-end; }
+.qc-who-switch { display: grid; gap: 3px; flex: none; }
+.qc-who-switch span { color: var(--muted); font-size: 11px; }
+.qc-who-switch select { padding: 7px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg-raised); color: var(--text); font: inherit; font-size: 13px; max-width: 200px; }
+.qc-who-switch select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 760px) {
+  .qc-cell:not(.qc-chain-cell) { grid-template-columns: minmax(0, 1fr); }
+  .qc-cell:not(.qc-chain-cell) > .qc-card { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "name" "npc" "jobs" "foot" "goal"; }
+  .qc-cell:not(.qc-chain-cell) .qc-card-foot { justify-content: space-between; }
+  .qc-cell.has-chips > .qc-card { border-radius: 16px 16px 0 0; }
+  .qc-cchips { max-width: none; border-left: 1px solid var(--line); border-top: 1px dashed var(--line); border-radius: 0 0 16px 16px; }
+  .qc-cm { flex-wrap: wrap; }
+  .qc-cm .qc-cchips { max-width: none; width: 100%; justify-content: flex-start; }
+  .qc-who-switch { flex: 1 1 100%; }
+  .qc-who-switch select { max-width: none; }
+}
+@media (prefers-reduced-motion: reduce) { .qc-cchip, .qc-cchip.just-done { transition: none; animation: none; } }

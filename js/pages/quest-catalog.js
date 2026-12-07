@@ -10,6 +10,7 @@ import { mountHistoryDialog } from "../catalog-history.js";
 import { questSlugFromPath } from "../route-url.js";
 import { questJobGroups, questJobText } from "../quest-jobs.js";
 import { getSupabase } from "../supabase-client.js";
+import { questForJob, questJobIds } from "../quest-job-filter.js";
 import { notify } from "../toast.js";
 import { burstAt, sfx } from "../effects.js";
 import { isLoggedIn, requireLogin } from "../session.js";
@@ -48,7 +49,6 @@ function entryParts(x, size) {
 
 // 캐릭터별 완료 체크(2026-12-07 사용자 요청, sql/090): 화면을 열면 먼저 어떤 캐릭터로 볼지 고른다(이 탭에서 한 번, 다음엔 마지막 캐릭터가 골라져 있음).
 const PICK_KEY = "ym-quest-character";          // localStorage: 마지막으로 고른 캐릭터 id("" = 캐릭터 없이)
-const PICKED_KEY = "ym-quest-character-picked"; // sessionStorage: 이 탭에서 이미 골랐으면 "1"
 const STATUS = [["all", "전체"], ["todo", "안 깬 퀘스트"], ["done", "깬 퀘스트"]];
 const MINE_KEY = "ym-quest-mine";               // localStorage: "내 직업만" 끔이면 "0"(2026-12-07, 기본 켬)
 const CHECK_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -61,21 +61,36 @@ const missingTable = error => error?.code === "42P01" || error?.code === "PGRST2
 async function loadCharacters() {
   if (!isLoggedIn()) return { list: [] };
   const supabase = await getSupabase();
-  let result = await supabase.from("characters").select("id, name, level, job, face_path, jobs(name, color, color_dark)");
-  if (result.error && missingFaceColumn(result.error)) result = await supabase.from("characters").select("id, name, level, job, jobs(name, color, color_dark)");
+  let result = await supabase.from("characters").select("id, name, level, job, job_id, face_path, jobs(name, color, color_dark)");
+  if (result.error && missingFaceColumn(result.error)) result = await supabase.from("characters").select("id, name, level, job, job_id, jobs(name, color, color_dark)");
   if (result.error) return { list: [], error: result.error };
   const list = result.data ?? [];
   await Promise.all([attachFaceUrls(supabase, list), loadMainCharacter()]);
   const mainId = mainCharacterId();
   list.sort((a, b) => Number(b.id === mainId) - Number(a.id === mainId) || (b.level ?? 0) - (a.level ?? 0) || String(a.name).localeCompare(String(b.name), "ko"));
-  // 캐릭터마다 깬 퀘스트 수(090 실행 전이면 표가 없어 null).
-  const done = await supabase.from("character_catalog_quests").select("character_id").limit(20000);
-  const counts = new Map();
-  for (const row of done.data ?? []) counts.set(row.character_id, (counts.get(row.character_id) ?? 0) + 1);
-  return { list, counts: done.error ? null : counts, tableReady: !done.error || !missingTable(done.error) };
+  for (const c of list) c.questIds = questJobIds(c.job_id);
+  // 캐릭터마다 깬 퀘스트 번호(090 실행 전이면 표가 없어 null). 줄마다 캐릭터 칩의 체크 상태로 쓴다.
+  const done = await supabase.from("character_catalog_quests").select("character_id, quest_source_id").limit(50000);
+  const sets = new Map();
+  for (const row of done.data ?? []) (sets.get(row.character_id) ?? sets.set(row.character_id, new Set()).get(row.character_id)).add(Number(row.quest_source_id));
+  return { list, sets: done.error ? null : sets, tableReady: !done.error || !missingTable(done.error) };
 }
 
 const charFace = (c, size = "") => c?.face_url ? `<img class="qc-who-img${size}" src="${escapeHtml(c.face_url)}" alt="" />` : `<b class="qc-who-initial">${escapeHtml([...(c?.name ?? "?")][0] ?? "?")}</b>`;
+// 저장 중인 체크(busy 의 "캐릭터id:퀘스트번호")가 있는지.
+const busyQuest = (busy, sid) => [...busy].some(k => k.endsWith(`:${sid}`));
+// 이 퀘스트를 받을 수 있는 내 캐릭터(레벨이 최소~최대 안, 직업이 맞음). 레벨을 모르면 뺀다.
+const eligible = (q, list) => list.filter(c => c.level != null && (q.min_level == null || c.level >= q.min_level) && (q.max_level == null || c.level <= q.max_level) && questForJob(q, c.questIds));
+// 줄 오른쪽 캐릭터 칩: 누르면 그 캐릭터의 깬 체크를 켜고 끈다(2026-12-07 사용자 요청).
+function charChips(q, ctx) {
+  const list = eligible(q, ctx.characters);
+  const sid = String(q.source_id);
+  const chips = list.map(c => {
+    const done = ctx.sets.get(c.id)?.has(Number(q.source_id)) ?? false;
+    return `<button type="button" class="qc-cchip${done ? " is-done" : ""}" data-quest-check="${escapeHtml(sid)}" data-char="${escapeHtml(c.id)}" aria-pressed="${done}" aria-label="${escapeHtml(c.name)} ${escapeHtml(q.name)} ${done ? "깬 것 취소" : "깼어요"}" style="${jobStyle(jobRecord(c))}"${ctx.busy.has(`${c.id}:${sid}`) ? ` aria-busy="true"` : ""}><span class="qc-cchip-face">${charFace(c)}</span><span class="qc-cchip-name">${escapeHtml(c.name)}</span><span class="qc-cchip-box" aria-hidden="true">${CHECK_SVG}</span></button>`;
+  }).join("");
+  return `<div class="qc-cchips">${chips || `<span class="qc-cchips-none">받을 수 있는 캐릭터가 없어요</span>`}</div>`;
+}
 const charJob = c => { const job = jobRecord(c); return `<span class="qc-who-job" style="${jobStyle(job)}">${escapeHtml(jobDisplayName(job) || c.job || "직업 미정")}</span>`; };
 
 export async function render(root) {
@@ -89,14 +104,13 @@ export async function render(root) {
   else if (!region && area) region = "*";
   if (!params.has("region") && !area) region = "*";
   let status = STATUS.some(([key]) => key === params.get("done")) ? params.get("done") : "all";
-  let page = 0, loadId = 0, timer, counts = null, doneCounts = {}, areas = null, boardReady = null;
+  let page = 0, loadId = 0, timer, counts = null, doneCounts = {}, jobCounts = {}, jobDoneCounts = {}, areas = null, boardReady = null;
   // 직업 기준(sql/093): jobReady=false 면 093 실행 전, job 은 마지막 응답의 { known, total, done }.
   let mine = readStore(localStorage, MINE_KEY) !== "0", jobReady = null, job = { known: false, total: null, done: null };
-  let characters = [], doneByCharacter = null, character = null, rows = [];
+  let characters = [], doneByCharacter = null, doneSets = null, character = null, rows = [];
   // 연속 퀘스트 묶음(sql/091): 펼친 묶음 root, 펼친 묶음의 퀘스트 목록(root → 배열·null=불러오는 중·{error}), 저장 중인 체크.
   const chains = new Map(), openChains = new Set(), busy = new Set();
-  root.innerHTML = `<section class="catalog-page qc-page"><header class="ym-page-head"><div><h1>퀘스트 정보</h1><p>지역별로 퀘스트를 찾고, 캐릭터마다 깬 퀘스트를 체크해 보세요.</p></div><div><a class="mo-ghost" href="/quest-review/" data-quest-review-link hidden>퀘스트 검토함</a></div></header>
-    <div class="qc-picker ym-glass" data-quest-picker hidden></div>
+  root.innerHTML = `<section class="catalog-page qc-page"><header class="ym-page-head"><div><h1>퀘스트 정보</h1><p>지역별로 퀘스트를 찾고, 캐릭터마다 깬 퀘스트를 체크해 보세요.</p></div><div><a class="mo-ghost" href="/quest-review/" data-quest-review-link hidden>퀘스트 검토함</a><a class="mo-ghost" href="/quest-levels/" data-quest-review-link hidden>시작 레벨 확인</a></div></header>
     <div class="qc-who" data-quest-who></div>
     <div class="qc-main" data-quest-main>
     <div class="catalog-tools qc-tools"><label class="field catalog-search"><span>퀘스트 검색</span><input data-quest-search placeholder="퀘스트·NPC·아이템·몬스터 이름 (예: 달팽이, 헬레나)" maxlength="100" value="${escapeHtml(params.get("q") ?? "")}" /></label>
@@ -107,13 +121,14 @@ export async function render(root) {
     <div class="qc-areas" data-quest-areas role="group" aria-label="큰 지역"></div>
     <div class="catalog-filters" data-quest-regions></div><p class="hint" data-quest-count aria-live="polite"></p><p class="hint qc-board-note" data-quest-note hidden></p><div class="qc-grid" data-quest-list></div>
     <nav class="catalog-pager" aria-label="퀘스트 페이지"><button type="button" data-prev>이전</button><span data-page></span><button type="button" data-next>다음</button></nav></div></section>`;
-  const section = root.querySelector(".qc-page");
   const search = root.querySelector("[data-quest-search]");
-  void canReviewCatalog().then(allowed => { const link = root.querySelector("[data-quest-review-link]"); if (allowed && link) link.hidden = false; });
+  void canReviewCatalog().then(allowed => { if (allowed) root.querySelectorAll("[data-quest-review-link]").forEach(link => { link.hidden = false; }); });
   const levelInput = root.querySelector("[data-quest-level]");
   const level = () => { const n = Number(levelInput.value); return Number.isInteger(n) && n >= 1 && n <= 300 ? n : null; };
   const checkable = () => !!character && boardReady === true;
   const byJob = () => checkable() && jobReady === true && job.known;
+  // 캐릭터 칩에 넘기는 것(로그인·090 이후에만).
+  const chipCtx = () => doneSets && boardReady === true && characters.length ? { characters, sets: doneSets, busy } : null;
   function syncAddress() {
     const next = new URLSearchParams(location.search);
     const q = search.value.trim(), lv = level();
@@ -139,7 +154,7 @@ export async function render(root) {
       return;
     }
     if (!character) {
-      box.innerHTML = `<div class="qc-who-bar ym-glass is-empty"><span class="qc-who-face is-guest">?</span><span class="qc-who-copy"><b>캐릭터를 고르면 깬 퀘스트를 체크할 수 있어요</b><small>캐릭터마다 따로 기록돼요.</small></span><button type="button" class="catalog-pill-button" data-quest-pick-open>캐릭터 고르기</button></div>`;
+      box.innerHTML = `<div class="qc-who-bar ym-glass is-empty"><span class="qc-who-face is-guest">?</span><span class="qc-who-copy"><b>캐릭터를 만들면 깬 퀘스트를 체크할 수 있어요</b><small>캐릭터마다 따로 기록돼요.</small></span><a class="catalog-pill-button" href="/characters/">캐릭터 관리</a></div>`;
       return;
     }
     // 직업을 알면 그 직업이 깰 수 있는 퀘스트 전체(검색어·레벨과 상관없이) 중 깬 수, 모르면 지금 조건의 퀘스트 중 깬 수.
@@ -153,35 +168,12 @@ export async function render(root) {
       ? `<a class="qc-who-nojob" href="/characters/">직업을 정하면 그 직업이 깰 수 있는 퀘스트만 셀 수 있어요</a>` : "";
     box.innerHTML = `<div class="qc-who-bar ym-glass"><span class="qc-who-face">${charFace(character)}</span><span class="qc-who-copy"><small>체크할 캐릭터</small><b>${escapeHtml(character.name)}</b><span class="qc-who-meta"><span>Lv.${escapeHtml(formatCount(character.level ?? 0))}</span>${charJob(character)}</span>${noJob}</span>
       ${boardReady === true ? `<span class="qc-who-progress${jobBased ? " is-job" : ""}" title="${jobBased ? `${escapeHtml(jobName)}이(가) 깰 수 있는 퀘스트 전체 중 깬 개수(검색어·레벨과 상관없음)` : "지금 조건(검색어·레벨)의 퀘스트 중 깬 개수"}"><small class="qc-who-cap">${escapeHtml(caption)}</small><span class="qc-who-num"><b>${escapeHtml(formatCount(done))}</b><small>/ ${escapeHtml(formatCount(total))} 깸</small></span><span class="qc-who-gauge"><i style="width:${ratio}%"></i></span></span>` : ""}
-      <button type="button" class="mo-ghost" data-quest-pick-open>캐릭터 바꾸기</button></div>`;
+      <label class="qc-who-switch"><span>다른 캐릭 선택</span><select data-quest-who-select>${characters.map(c => `<option value="${escapeHtml(c.id)}"${c.id === character.id ? " selected" : ""}>${escapeHtml(c.name)} · Lv.${escapeHtml(formatCount(c.level ?? 0))}</option>`).join("")}</select></label></div>`;
   }
 
-  // 처음 고르기 판: 캐릭터 카드 + 캐릭터 없이 둘러보기.
-  function paintPicker() {
-    const box = root.querySelector("[data-quest-picker]");
-    const current = character?.id ?? readStore(localStorage, PICK_KEY);
-    const cards = characters.map((c, index) => {
-      const n = doneByCharacter?.get(c.id) ?? 0;
-      return `<button type="button" class="qc-pick-card${c.id === current ? " is-last" : ""}" data-quest-pick="${escapeHtml(c.id)}" style="--i:${Math.min(index, 16)};${jobStyle(jobRecord(c))}">
-        <span class="qc-pick-face">${charFace(c, " is-big")}</span><b>${escapeHtml(c.name)}</b><span class="qc-who-meta"><span>Lv.${escapeHtml(formatCount(c.level ?? 0))}</span>${charJob(c)}</span>
-        ${doneByCharacter ? `<small class="qc-pick-done${n ? " has-done" : ""}">${n ? `깬 퀘스트 ${escapeHtml(formatCount(n))}개` : "아직 체크 없음"}</small>` : ""}${c.id === current ? `<span class="qc-pick-last">지난번</span>` : ""}</button>`;
-    }).join("");
-    box.innerHTML = `<div class="qc-pick-head"><span class="qc-pick-icon" aria-hidden="true">Q</span><div><h2>어떤 캐릭터로 볼까요?</h2><p>고른 캐릭터의 깬 퀘스트를 체크하고 모아 볼 수 있어요. 나중에 언제든 바꿀 수 있어요.</p></div></div>
-      ${characters.length ? `<div class="qc-pick-grid">${cards}</div>` : `<p class="qc-pick-empty">아직 캐릭터가 없어요. <a href="/characters/">캐릭터 관리</a>에서 먼저 만들어 주세요.</p>`}
-      <div class="qc-pick-foot"><button type="button" class="mo-ghost" data-quest-pick="">캐릭터 없이 둘러보기</button></div>`;
-  }
-  function openPicker() {
-    paintPicker();
-    section.classList.add("is-picking");
-    root.querySelector("[data-quest-picker]").hidden = false;
-    (root.querySelector(".qc-pick-card.is-last") ?? root.querySelector("[data-quest-pick]"))?.focus({ preventScroll: true });
-  }
   function choose(id) {
     character = characters.find(c => c.id === id) ?? null;
     writeStore(localStorage, PICK_KEY, character?.id ?? "");
-    writeStore(sessionStorage, PICKED_KEY, "1");
-    section.classList.remove("is-picking");
-    root.querySelector("[data-quest-picker]").hidden = true;
     if (!character) status = "all";
     page = 0; syncAddress(); paintWho(); void load();
   }
@@ -269,7 +261,9 @@ export async function render(root) {
     counts = result.data?.regions ?? {};
     doneCounts = result.data?.done_regions ?? {};
     job = { known: jobReady === true && result.data?.job_known === true, total: result.data?.job_total ?? null, done: result.data?.job_done ?? null };
-    areas = job.known ? questAreas(counts, doneCounts, result.data?.job_regions ?? {}, result.data?.job_done_regions ?? {}) : questAreas(counts, doneCounts);
+    jobCounts = result.data?.job_regions ?? {};
+    jobDoneCounts = { ...(result.data?.job_done_regions ?? {}) };
+    areas = job.known ? questAreas(counts, doneCounts, jobCounts, jobDoneCounts) : questAreas(counts, doneCounts);
     paintAreas();
     paintWho();
     rows = result.data?.rows ?? [];
@@ -292,7 +286,7 @@ export async function render(root) {
         const t = byJob() ? r?.can ?? 0 : Number(counts[key] ?? 0), d = byJob() ? r?.canDone ?? 0 : Number(doneCounts[key] ?? 0);
         head = `<h3 class="qc-group-head"><span>${key ? escapeHtml(key) : "지역 없음"}</span><small>${checkable() ? `${formatCount(d)} / ${formatCount(t)} 깸` : `${formatCount(t)}개`}</small></h3>`;
       }
-      return head + (q.chain_root != null ? chainCell(q, index, checkable(), openChains.has(q.chain_root) ? chains.get(q.chain_root) ?? null : undefined, busy) : questCard(q, index, checkable()));
+      return head + (q.chain_root != null ? chainCell(q, index, checkable(), openChains.has(q.chain_root) ? chains.get(q.chain_root) ?? null : undefined, busy, false, null, chipCtx()) : questCard(q, index, checkable(), chipCtx()));
     }).join("") : `<p class="empty">${byJob() && mine && area && areas?.find(x => x.id === area)?.can === 0 ? `이 지역 퀘스트는 ${escapeHtml(jobDisplayName(jobRecord(character)) || character.job || "이 직업")} 대상이 아니에요. "내 직업만"을 끄면 모두 볼 수 있어요.` : checkable() && status === "done" ? "이 조건에서 깬 퀘스트가 아직 없어요." : checkable() && status === "todo" ? "이 조건의 퀘스트를 모두 깼어요!" : level() ? "이 레벨에 받을 수 있는 퀘스트가 없어요. 레벨을 비우거나 바꿔 보세요." : "검색 결과가 없습니다."}</p>`;
     for (const q of rows) if (q.chain_root != null && openChains.has(q.chain_root)) void loadChain(q.chain_root);
   }
@@ -309,14 +303,14 @@ export async function render(root) {
     chains.set(rid, result.error ? { error: catalogError(result.error) } : byJob() && mine ? members.filter(m => m.ok !== false) : members);
     repaintChain(rid);
   }
-  function repaintChain(rid, focusSid = null, popSid = null) {
+  function repaintChain(rid, focusSid = null, popSid = null, focusChar = null) {
     const cell = root.querySelector(`[data-chain="${rid}"]`), q = rows.find(r => r.chain_root === rid);
     if (!cell || !q) return;
     const focusToggle = cell.querySelector("[data-chain-toggle]") === document.activeElement;
     const index = Number(cell.style.getPropertyValue("--i")) || 0;
-    cell.outerHTML = chainCell(q, index, checkable(), openChains.has(rid) ? chains.get(rid) ?? null : undefined, busy, true, popSid);
+    cell.outerHTML = chainCell(q, index, checkable(), openChains.has(rid) ? chains.get(rid) ?? null : undefined, busy, true, popSid, chipCtx());
     const fresh = root.querySelector(`[data-chain="${rid}"]`);
-    if (focusSid != null) fresh?.querySelector(`[data-quest-check="${focusSid}"]`)?.focus({ preventScroll: true });
+    if (focusSid != null) fresh?.querySelector(`[data-quest-check="${focusSid}"]${focusChar ? `[data-char="${focusChar}"]` : ":not([data-char])"}`)?.focus({ preventScroll: true });
     else if (focusToggle) fresh?.querySelector("[data-chain-toggle]")?.focus({ preventScroll: true });
   }
   function toggleChain(rid) {
@@ -334,24 +328,39 @@ export async function render(root) {
     const list = rid != null ? chains.get(rid) : null;
     const member = Array.isArray(list) ? list.find(m => m.source_id === sid) : null;
     const q = rid != null ? rows.find(r => r.chain_root === rid) : rows.find(r => r.source_id === sid);
-    if (!q || !character || button.disabled || busy.has(sid) || (rid != null && !member)) return;
+    if (!q || !character || button.disabled || (rid != null && !member)) return;
+    const who = characters.find(c => c.id === button.dataset.char) ?? character;
+    const key = `${who.id}:${sid}`;
+    if (busy.has(key)) return;
+    // 기준 캐릭터(위 줄)가 아닌 캐릭터는 칩만 바꾼다(개수·거르기는 기준 캐릭터 것).
+    const mainWho = who.id === character.id;
+    const setOf = () => doneSets ? doneSets.get(who.id) ?? doneSets.set(who.id, new Set()).get(who.id) : null;
     const target = member ?? q;
-    const done = !target.done, who = character;
+    const done = mainWho ? !target.done : !setOf()?.has(sid);
+    const paintChips = value => root.querySelectorAll(`.qc-cchip[data-quest-check="${sid}"][data-char="${who.id}"]`).forEach(chip => { chip.classList.toggle("is-done", value); chip.classList.toggle("just-done", value); chip.setAttribute("aria-pressed", String(value)); });
     const apply = (value, pop) => {
+      if (value) setOf()?.add(sid); else setOf()?.delete(sid);
+      if (!mainWho) { if (member) repaintChain(rid, sid, null, who.id); else paintChips(value); return; }
       target.done = value;
       const key = q.region ?? "", step = value ? 1 : -1;
       // 지역 탭 숫자는 검색·레벨에 맞는 퀘스트만 센다(묶음은 첫 퀘스트의 지역).
-      if (!member || member.hit) doneCounts[key] = Math.max(0, Number(doneCounts[key] ?? 0) + step);
+      if (!member || member.hit) {
+        doneCounts[key] = Math.max(0, Number(doneCounts[key] ?? 0) + step);
+        if (job.known && target.ok !== false) jobDoneCounts[key] = Math.max(0, Number(jobDoneCounts[key] ?? 0) + step);
+      }
       if (doneByCharacter) doneByCharacter.set(who.id, Math.max(0, (doneByCharacter.get(who.id) ?? 0) + step));
-      areas = questAreas(counts, doneCounts);
+      // 직업 기준 개수(sql/093)도 함께 올리고 내린다(다른 직업 퀘스트는 세지 않음).
+      if (job.known && target.ok !== false) job.done = Math.max(0, Number(job.done ?? 0) + step);
+      areas = job.known ? questAreas(counts, doneCounts, jobCounts, jobDoneCounts) : questAreas(counts, doneCounts);
       if (member) {
         q.chain_done = Math.max(0, Number(q.chain_done ?? 0) + step);
         if (member.hit) q.chain_hit_done = Math.max(0, Number(q.chain_hit_done ?? 0) + step);
         q.done = q.chain_done >= q.chain_size;
         const next = list.find(m => !m.done);
         q.next = next ? { source_id: next.source_id, name: next.name, min_level: next.min_level, region: next.region } : null;
-        repaintChain(rid, sid, pop ? sid : null);
+        repaintChain(rid, sid, pop ? sid : null, button.dataset.char ?? null);
       } else {
+        paintChips(value);
         const one = button.closest(".qc-cell");
         one?.classList.toggle("is-done", value);
         one?.classList.toggle("just-done", value);
@@ -363,10 +372,11 @@ export async function render(root) {
       root.querySelectorAll(".qc-group-head").forEach(head => {
         const name = head.querySelector("span").textContent;
         const k = name === "지역 없음" ? "" : name;
-        if (k === key) head.querySelector("small").textContent = `${formatCount(doneCounts[k] ?? 0)} / ${formatCount(counts[k] ?? 0)} 깸`;
+        const r = areas?.flatMap(x => x.regions).find(x => x.name === k);
+        if (k === key) head.querySelector("small").textContent = byJob() ? `${formatCount(r?.canDone ?? 0)} / ${formatCount(r?.can ?? 0)} 깸` : `${formatCount(doneCounts[k] ?? 0)} / ${formatCount(counts[k] ?? 0)} 깸`;
       });
     };
-    busy.add(sid);
+    busy.add(key);
     button.disabled = true;
     if (done) { sfx("check"); burstAt(button, undefined, 14, 0.6); } else sfx("tick");
     apply(done, done);
@@ -374,21 +384,22 @@ export async function render(root) {
     const result = done
       ? await supabase.from("character_catalog_quests").insert({ character_id: who.id, quest_source_id: sid })
       : await supabase.from("character_catalog_quests").delete().eq("character_id", who.id).eq("quest_source_id", sid);
-    busy.delete(sid);
+    busy.delete(key);
     if (!root.isConnected) return;
     // 이미 체크돼 있던 것(다른 탭에서 먼저 체크)은 성공으로 본다.
     const failed = result.error && !(done && result.error.code === "23505");
-    const same = character?.id === who.id && (!member || chains.get(rid) === list);
+    const same = !member || chains.get(rid) === list;
     if (failed) notify(`체크를 저장하지 못했어요. ${translateDbError(result.error)}`, "error");
     if (member) {
       if (failed && same) apply(!done, false);
-      else if (same) { const focused = document.activeElement?.dataset?.questCheck === String(sid); repaintChain(rid, focused ? sid : null); }
+      else if (same) { const focused = document.activeElement?.dataset?.questCheck === String(sid); repaintChain(rid, focused ? sid : null, null, focused ? document.activeElement.dataset.char ?? null : null); }
       return;
     }
     if (button.isConnected) button.disabled = false;
     if (failed && same && button.isConnected) apply(!done, false);
   }
 
+  root.addEventListener("change", event => { if (event.target.matches("[data-quest-who-select]")) { sfx("tick"); choose(event.target.value); } });
   const reload = () => { clearTimeout(timer); ++loadId; page = 0; timer = setTimeout(() => { if (root.isConnected) { syncAddress(); void load(); } }, 300); };
   search.addEventListener("input", reload);
   levelInput.addEventListener("input", reload);
@@ -399,9 +410,6 @@ export async function render(root) {
     if (chainHead) { toggleChain(Number(chainHead.closest("[data-chain]").dataset.chain)); return; }
     const chainRetry = event.target.closest("[data-chain-retry]");
     if (chainRetry) { const rid = Number(chainRetry.closest("[data-chain]").dataset.chain); chains.delete(rid); repaintChain(rid); void loadChain(rid); return; }
-    const pick = event.target.closest("[data-quest-pick]");
-    if (pick) { sfx("tick"); choose(pick.dataset.questPick); return; }
-    if (event.target.closest("[data-quest-pick-open]")) { openPicker(); return; }
     if (event.target.closest("[data-quest-login]")) { requireLogin("퀘스트를 캐릭터별로 체크하려면 로그인해 주세요."); return; }
     if (event.target.closest("[data-quest-mylevel]") && character?.level) { levelInput.value = String(character.level); sfx("tick"); clearTimeout(timer); page = 0; syncAddress(); void load(); return; }
     if (event.target.closest("[data-quest-mine]")) { mine = !mine; try { localStorage.setItem(MINE_KEY, mine ? "1" : "0"); } catch { /* 저장 못 해도 이 화면에선 바뀜 */ } chains.clear(); page = 0; paintAreas(); sfx("tick"); clearTimeout(timer); void load(); return; }
@@ -423,30 +431,30 @@ export async function render(root) {
     const loaded = await loadCharacters();
     if (!root.isConnected) return;
     characters = loaded.list;
-    doneByCharacter = loaded.counts ?? null;
+    doneSets = loaded.sets ?? null;
+    doneByCharacter = doneSets ? new Map([...doneSets].map(([id, s]) => [id, s.size])) : null;
+    // 고르기 판 없이(2026-12-07) 지난번 캐릭터 → 대표 → 레벨 높은 순 첫 캐릭터를 기준으로 연다. 바꾸려면 "다른 캐릭 선택".
     const saved = readStore(localStorage, PICK_KEY);
-    character = characters.find(c => c.id === saved) ?? null;
+    character = characters.find(c => c.id === saved) ?? characters[0] ?? null;
     paintWho();
-    // 이 탭에서 처음 열었거나(또는 ?pick), 지난번 캐릭터가 지워졌으면 먼저 고르게 한다.
-    if (params.has("pick") || readStore(sessionStorage, PICKED_KEY) !== "1" || (saved && !character)) openPicker();
   }
   await load();
 }
 
-function questCard(q, index, checkable = false) {
+function questCard(q, index, checkable = false, chips = null) {
   const jobs = questJobText(q.jobs, 3);
   const more = Math.max(0, (q.reward_count ?? 0) - (q.rewards?.length ?? 0));
   const pills = [q.reward_exp ? `<span class="qc-pill is-exp">EXP ${escapeHtml(formatCount(q.reward_exp))}</span>` : "", q.reward_meso ? `<span class="qc-pill is-meso">${escapeHtml(formatCount(q.reward_meso))} 메소</span>` : ""].join("");
   const items = (q.rewards ?? []).map(x => `<span class="qc-face" title="${escapeHtml(x.n ?? "")}${x.c > 1 ? ` ×${x.c}` : ""}">${apiImage("item", x.i, x.v, "qc-entry-image", 28) || initial(x.n)}</span>`).join("");
   const done = checkable && q.done;
-  return `<div class="qc-cell${checkable ? " has-check" : ""}${done ? " is-done" : ""}${q.ok === false ? " is-other-job" : ""}" style="--i:${Math.min(index, 16)}"><a class="qc-card ym-glass" href="${questHref(q)}">
+  return `<div class="qc-cell${checkable && !chips ? " has-check" : ""}${chips ? " has-chips" : ""}${done ? " is-done" : ""}${q.ok === false ? " is-other-job" : ""}" style="--i:${Math.min(index, 16)}"><a class="qc-card ym-glass" href="${questHref(q)}">
     <span class="qc-card-top"><span class="qc-lv">${escapeHtml(levelText(q))}</span><span class="qc-region">${escapeHtml(q.region ?? "지역 없음")}</span>${q.chain ? `<span class="qc-chain-mark" title="이어지는 퀘스트가 있어요" aria-label="연속 퀘스트">연속</span>` : ""}${q.ok === false ? `<span class="qc-other-job" title="고른 캐릭터의 직업으로는 깰 수 없어요">다른 직업</span>` : ""}</span>
     <h2 title="${escapeHtml(q.name)}">${escapeHtml(q.name)}</h2>
     <span class="qc-card-npc">${q.start_npc ? `<span class="qc-npc-face">${npcImage(q.start_npc, 32) || initial(q.start_npc.n)}</span><span>${escapeHtml(q.start_npc.n ?? "NPC")}</span>` : `<span class="hint">시작 NPC 미제공</span>`}</span>
     ${jobs ? `<span class="qc-card-jobs">${escapeHtml(jobs)} 전용</span>` : ""}
     <span class="qc-card-foot"><span class="qc-card-pills">${pills || `<span class="qc-pill">보상 수치 미제공</span>`}</span>${items || more ? `<span class="qc-card-faces">${items}${more ? `<span class="qc-face is-more">+${formatCount(more)}</span>` : ""}</span>` : ""}</span>
     ${q.condition_count ? `<span class="qc-card-goal">모을 것·잡을 것 ${formatCount(q.condition_count)}가지</span>` : ""}
-  </a>${checkable ? checkButton(q, done) : ""}</div>`;
+  </a>${chips ? charChips(q, chips) : checkable ? checkButton(q, done) : ""}</div>`;
 }
 
 // 저장 중(busy)인 체크는 disabled 대신 aria-busy 로 둔다(다시 그린 뒤에도 초점을 옮길 수 있게, 중복 클릭은 busy 로 막는다).
@@ -456,7 +464,7 @@ function checkButton(q, done, disabled = false) {
 
 // 연속 퀘스트 묶음 카드(sql/091): 첫 퀘스트의 지역에 한 장. 누르면 한 줄 전체로 펼쳐져 단계 카드가 나온다.
 // members: undefined = 접힘, null = 불러오는 중, 배열 = 목록, { error } = 실패.
-function chainCell(q, index, checkable, members, busy, quiet = false, popSid = null) {
+function chainCell(q, index, checkable, members, busy, quiet = false, popSid = null, chips = null) {
   const open = members !== undefined, rid = q.chain_root, size = Number(q.chain_size ?? 0);
   const done = checkable ? Math.min(size, Number(q.chain_done ?? 0)) : 0, allDone = checkable && size > 0 && done >= size;
   const [lo, hi] = q.chain_levels ?? [];
@@ -476,18 +484,18 @@ function chainCell(q, index, checkable, members, busy, quiet = false, popSid = n
     ${open ? "" : npc}${track}${open ? "" : next}${filtered ? `<span class="qc-chain-hits">조건에 맞는 퀘스트 ${escapeHtml(formatCount(q.chain_hits))}개</span>` : ""}
     <span class="qc-chain-open"><span>${open ? "접기" : "단계 보기"}</span><i class="qc-chain-caret" aria-hidden="true"></i></span>
   </button>`;
-  const body = open ? `<div class="qc-chain-body" id="qc-chain-${rid}">${chainBody(members, checkable, q.region ?? "", busy, filtered, popSid)}</div>` : "";
+  const body = open ? `<div class="qc-chain-body" id="qc-chain-${rid}">${chainBody(members, checkable, q.region ?? "", busy, filtered, popSid, chips)}</div>` : "";
   return `<div class="qc-cell qc-chain-cell${open ? " is-open ym-glass" : ""}${allDone ? " is-done" : ""}${quiet ? " is-static" : ""}${q.ok === false ? " is-other-job" : ""}" data-chain="${rid}" style="--i:${Math.min(index, 16)}">${head}${body}</div>`;
 }
 
 // 펼친 묶음: 단계마다 카드 한 장(갈래는 같은 카드 안에). 안 깬 퀘스트는 크게, 깬 퀘스트는 작은 알약으로 접는다.
-function chainBody(members, checkable, region, busy, filtered, popSid) {
+function chainBody(members, checkable, region, busy, filtered, popSid, chips = null) {
   if (members === null) return `<p class="qc-chain-wait">단계를 불러오는 중이에요.</p>`;
   if (!Array.isArray(members)) return `<p class="qc-chain-wait">${escapeHtml(members?.error ?? "불러오지 못했어요.")} <button type="button" class="mo-ghost" data-chain-retry>다시 불러오기</button></p>`;
   const steps = [];
   for (const m of members) { const last = steps[steps.length - 1]; if (last && last.step === m.step) last.list.push(m); else steps.push({ step: m.step, list: [m] }); }
   const nextStep = checkable ? steps.findIndex(({ list }) => list.some(m => !m.done)) : -1;
-  const pill = (m, i) => `<span class="qc-cm-pill${m.source_id === popSid ? " just-done" : ""}"><b class="qc-cm-pill-step">${i + 1}</b><a href="${questHref(m)}" title="${escapeHtml(m.name)}">${escapeHtml(m.name)}</a>${checkButton(m, true, busy.has(m.source_id))}</span>`;
+  const pill = (m, i) => `<span class="qc-cm-pill${m.source_id === popSid ? " just-done" : ""}"><b class="qc-cm-pill-step">${i + 1}</b><a href="${questHref(m)}" title="${escapeHtml(m.name)}">${escapeHtml(m.name)}</a>${checkButton(m, true, busyQuest(busy, m.source_id))}</span>`;
   // 다 깬 단계는 맨 위 한 줄에 작은 알약으로만 모은다.
   const cleared = checkable ? steps.map((x, i) => ({ ...x, i })).filter(({ list }) => list.every(m => m.done)) : [];
   const strip = cleared.length ? `<li class="qc-chain-cleared"><span class="qc-chain-cleared-head"><span class="qc-chain-dot" aria-hidden="true">${CHECK_SVG}</span>깬 퀘스트 ${escapeHtml(formatCount(cleared.reduce((n, x) => n + x.list.length, 0)))}개</span><span class="qc-chain-donelist">${cleared.flatMap(({ list, i }) => list.map(m => pill(m, i))).join("")}</span></li>` : "";
@@ -496,19 +504,19 @@ function chainBody(members, checkable, region, busy, filtered, popSid) {
     if (checkable && !todo.length) return "";
     return `<li class="qc-chain-step${i === nextStep ? " is-next" : ""}" style="--i:${Math.min(i, 12)}">
       <span class="qc-chain-stephead"><span class="qc-chain-dot" aria-hidden="true">${i + 1}</span><span class="qc-chain-steplabel">${i === nextStep ? `다음 · ${i + 1}단계` : `${i + 1}단계`}${list.length > 1 ? ` · ${list.length}갈래` : ""}</span></span>
-      ${todo.map(m => chainMember(m, checkable, region, busy, filtered)).join("")}
+      ${todo.map(m => chainMember(m, checkable, region, busy, filtered, chips)).join("")}
       ${done.length ? `<span class="qc-chain-donelist">${done.map(m => pill(m, i)).join("")}</span>` : ""}
     </li>`;
   }).join("");
   return `<ol class="qc-chain-steps">${strip}${cards || `<li class="qc-chain-allclear">이 연속 퀘스트를 모두 깼어요!</li>`}</ol>`;
 }
-function chainMember(m, checkable, region, busy, filtered) {
+function chainMember(m, checkable, region, busy, filtered, chips = null) {
   const other = (m.region ?? "") !== region;
   const sub = [m.start_npc?.n ? escapeHtml(m.start_npc.n) : "", other ? `<em>${escapeHtml(m.region || "지역 없음")}</em>` : ""].filter(Boolean).join(" · ");
   return `<div class="qc-cm${filtered && m.hit ? " is-hit" : ""}">
     <span class="qc-cm-face">${m.start_npc ? npcImage(m.start_npc, 30) || initial(m.start_npc.n) : initial(m.name)}</span>
     <a class="qc-cm-link" href="${questHref(m)}"><b title="${escapeHtml(m.name)}">${escapeHtml(m.name)}</b><small><span class="qc-cm-lv">${escapeHtml(levelText(m))}</span>${sub ? ` · ${sub}` : ""}</small>${m.reward_exp ? `<span class="qc-cm-exp">EXP ${escapeHtml(formatCount(m.reward_exp))}</span>` : ""}</a>
-    ${checkable ? checkButton(m, false, busy.has(m.source_id)) : ""}</div>`;
+    ${chips ? charChips(m, chips) : checkable ? checkButton(m, false, busyQuest(busy, m.source_id)) : ""}</div>`;
 }
 
 // 퀘스트 상세.
@@ -546,7 +554,7 @@ async function renderDetail(root, slug, { push = false } = {}) {
   actions.querySelector("[data-quest-refresh]").addEventListener("click", () => { clearCatalogCache(); void renderDetail(root, String(q.source_id)); });
   void canReviewCatalog().then(allowed => {
     if (!allowed || !actions.isConnected || !slot.isConnected) return;
-    actions.insertAdjacentHTML("beforeend", `<button type="button" class="catalog-history-button" data-open-history>변경 이력</button><button type="button" class="catalog-pill-button" data-edit-quest>퀘스트 수정</button><button type="button" class="catalog-pill-button" data-edit-quest-items>조건·보상 수정</button><button type="button" class="catalog-pill-button qc-delete-button" data-delete-quest>퀘스트 삭제</button><a class="catalog-pill-button" href="/quest-trash/">삭제한 퀘스트</a><a class="catalog-pill-button" href="/quest-review/">퀘스트 검토함</a>`);
+    actions.insertAdjacentHTML("beforeend", `<button type="button" class="catalog-history-button" data-open-history>변경 이력</button><button type="button" class="catalog-pill-button" data-edit-quest>퀘스트 수정</button><button type="button" class="catalog-pill-button" data-edit-quest-items>조건·보상 수정</button><button type="button" class="catalog-pill-button qc-delete-button" data-delete-quest>퀘스트 삭제</button><a class="catalog-pill-button" href="/quest-trash/">삭제한 퀘스트</a><a class="catalog-pill-button" href="/quest-review/">퀘스트 검토함</a><a class="catalog-pill-button" href="/quest-levels/">시작 레벨 확인</a>`);
     mountHistoryDialog(actions.querySelector("[data-open-history]"), q.id, "quest", q.name);
     const reload = () => { clearCatalogCache(); void renderDetail(root, String(q.source_id)); };
     actions.querySelector("[data-edit-quest]").addEventListener("click", () => openQuestEditor(root, q, reload));
