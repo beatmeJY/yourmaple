@@ -139,4 +139,12 @@ assert.deepEqual((await db.query("select m.source_id,c.source from catalog_map_m
 await db.exec(sql); // 자료가 있을 때 다시 실행
 assert.equal((await db.query("select count(*)::int n from catalog_maps")).rows[0].n, 4, "다시 실행해도 맵 유지");
 assert.equal((await db.query("select name from catalog_maps where source_id=101030000")).rows[0].name, "페리온 동쪽 경계");
+// 087 이후 몬스터가 없는 맵도 검색·지역 집계에 남고 빈 몬스터 배열을 돌려준다.
+const allSql=fs.readFileSync("sql/087_map_search_all.sql","utf8");await db.exec(allSql);await db.exec(allSql);
+assert.equal((await search({})).total,4);
+const noMobs=(await search({q:"101030000"})).rows[0];
+assert.equal(noMobs.monster_count,0);assert.deepEqual(noMobs.monsters,[]);assert.equal(noMobs.min_level,null);
+assert.equal((await search({q:"페리온"})).total,1);
+assert.ok((await search({q:"달팽이"})).total>0,"몬스터 이름 검색 유지");
+await db.close();
 console.log("map-catalog(sql/076): 공개 목록·검색·지역·상세·몬스터의 맵, 직접 쓰기 거절, 관리자 수정·버전·이력, 다시 등록·연결 맞추기·재실행 통과");

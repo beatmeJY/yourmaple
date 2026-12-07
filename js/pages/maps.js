@@ -15,11 +15,11 @@ import { playSound, preloadSounds, sfx } from "../effects.js";
 const text = v => escapeHtml(v == null || v === "" ? "미제공" : String(v));
 const mapHref = map => `/maps/${encodeURIComponent(String(map.source_id))}/`;
 const monsterHref = monster => monster.source_id ? `/monsters/${encodeURIComponent(monster.source_id)}/` : `/monsters/?q=${encodeURIComponent(monster.name)}`;
-const levelRange = map => map.min_level == null ? "레벨 미제공" : map.min_level === map.max_level ? `Lv.${formatCount(map.min_level)}` : `Lv.${formatCount(map.min_level)}~${formatCount(map.max_level)}`;
+const levelRange = map => !map.monster_count ? "몬스터 없음" : map.min_level == null ? "레벨 미제공" : map.min_level === map.max_level ? `Lv.${formatCount(map.min_level)}` : `Lv.${formatCount(map.min_level)}~${formatCount(map.max_level)}`;
 
 // 그림 버전은 "gms/62" 같은 형태만 쓴다(sql/076 검사와 같음). 없으면 옛 버전(gms/83)·최신 한국판(kms/284) 순서로 시도.
 const API = "https://maplestory.io/api";
-const safeVersion = v => /^[a-z]{3}\/\d{1,4}$/.test(String(v ?? "")) ? v : "";
+const safeVersion = v => /^[a-z]{3}\/\d{1,4}(?:\.\d{1,3})?$/.test(String(v ?? "")) ? v : "";
 // 미니맵 그림(목록 카드·전체 그림이 없을 때).
 export function mapImage(sourceId, size = 160, version = "") {
   const id = encodeURIComponent(String(sourceId));
@@ -39,7 +39,7 @@ export async function render(root) {
   if (slug) { preloadSounds(["portal"]); return renderDetail(root, slug); }
   const params = new URLSearchParams(location.search);
   let street = params.get("street") ?? "", page = 0, loadId = 0, timer, streets = null;
-  root.innerHTML = `<section class="catalog-page map-page"><header class="ym-page-head"><div><h1>맵 정보</h1><p>몬스터가 나오는 맵을 찾고, 그 맵에 어떤 몬스터가 사는지 확인해 보세요.</p></div></header><div class="catalog-tools"><label class="field catalog-search"><span>맵 검색</span><input data-map-search placeholder="맵·지역·몬스터 이름 (예: 개미굴, 달팽이)" maxlength="100" value="${escapeHtml(params.get("q") ?? "")}" /></label><button type="button" class="mo-ghost" data-map-refresh>새로 확인</button></div><div class="catalog-filters" data-map-streets></div><p class="hint" data-map-count aria-live="polite"></p><div class="map-grid" data-map-list></div><nav class="catalog-pager" aria-label="맵 페이지"><button type="button" data-prev>이전</button><span data-page></span><button type="button" data-next>다음</button></nav></section>`;
+  root.innerHTML = `<section class="catalog-page map-page"><header class="ym-page-head"><div><h1>맵 정보</h1><p>마을과 사냥터를 찾아보고, 포탈로 이어진 맵을 탐색해 보세요.</p></div></header><div class="catalog-tools"><label class="field catalog-search"><span>맵 검색</span><input data-map-search placeholder="맵·지역·몬스터 이름 (예: 개미굴, 달팽이)" maxlength="100" value="${escapeHtml(params.get("q") ?? "")}" /></label><button type="button" class="mo-ghost" data-map-refresh>새로 확인</button></div><div class="catalog-filters" data-map-streets></div><p class="hint" data-map-count aria-live="polite"></p><div class="map-grid" data-map-list></div><nav class="catalog-pager" aria-label="맵 페이지"><button type="button" data-prev>이전</button><span data-page></span><button type="button" data-next>다음</button></nav></section>`;
   const search = root.querySelector("[data-map-search]");
   function syncAddress() {
     const next = new URLSearchParams(location.search);
@@ -134,7 +134,7 @@ const clamp = v => Math.min(100, Math.max(0, v * 100));
 const frameOf = (art, minimap) => art?.w > 0 && art?.h > 0 ? { w: art.w, h: art.h, dx: -art.ox, dy: -art.oy }
   : minimap?.w > 0 && minimap?.h > 0 ? { w: minimap.w, h: minimap.h, dx: minimap.cx, dy: minimap.cy } : null;
 const at = (frame, x, y) => ({ left: clamp((x + frame.dx) / frame.w), top: clamp((y + frame.dy) / frame.h) });
-const portalLabel = p => `${p.to_name ?? `맵 ${p.to}`}${p.to_street ? ` · ${p.to_street}` : ""}`;
+const portalLabel = p => `${p.to_name ?? `맵 ${p.to}`}${p.to_street ? ` · ${p.to_street}` : ""}${p.c ? " · 진행 조건 포탈" : ""}`;
 
 // 맵 그림 위에 포탈(누르면 이동)과 몬스터 그림(나오는 위치)을 올린다.
 // 전체 그림 기준점이 있으면 전체 그림, 없으면 미니맵 기준, 둘 다 없으면 그림만(위치 표시 없음).
@@ -152,6 +152,7 @@ function mapStage(map, art, minimap, portals, spawns, monsters) {
     return `<a class="map-spawn" href="${monsterHref(m)}" style="left:${pos.left}%;top:${pos.top}%;--i:${i % 24}" title="${escapeHtml(m.name)}" aria-label="${escapeHtml(m.name)} 나오는 자리" data-spawn-monster="${escapeHtml(m.id)}">${catalogMonsterImage(m, 40) || `<b>${escapeHtml([...m.name][0] ?? "?")}</b>`}</a>`;
   }).join("");
   const doors = portals.map((p, i) => {
+    if (p.u) return ""; // 검증되지 않았거나 그림 밖인 위치를 가장자리에 임의로 붙이지 않는다.
     const pos = at(frame, Number(p.x), Number(p.y));
     const hidden = isHiddenPortal(p);
     const kind = hidden ? "hidden" : "normal", artFrame = portalFrame(kind);
@@ -165,7 +166,7 @@ function portalList(portals) {
   // 같은 맵으로 가는 포탈은 한 칩으로.
   const seen = new Map();
   portals.forEach((p, i) => { if (!seen.has(p.to)) seen.set(p.to, { p, i }); });
-  return `<nav class="map-exits ym-glass" aria-label="이동할 수 있는 맵"><h2>이동할 수 있는 맵</h2><div class="map-exit-chips">${[...seen.values()].map(({ p, i }, k) => `<button type="button" class="map-exit${isHiddenPortal(p) ? " is-hidden" : ""}" data-portal="${i}" style="--i:${k}"><i aria-hidden="true"></i><b>${escapeHtml(p.to_name ?? `맵 ${p.to}`)}</b>${p.to_street ? `<small>${escapeHtml(p.to_street)}</small>` : ""}</button>`).join("")}</div></nav>`;
+  return `<nav class="map-exits ym-glass" aria-label="이동할 수 있는 맵"><h2>이동할 수 있는 맵</h2><div class="map-exit-chips">${[...seen.values()].map(({ p, i }, k) => `<button type="button" class="map-exit${isHiddenPortal(p) ? " is-hidden" : ""}" data-portal="${i}" style="--i:${k}"><i aria-hidden="true"></i><b>${escapeHtml(p.to_name ?? `맵 ${p.to}`)}</b>${p.to_street || p.c || p.u ? `<small>${escapeHtml([p.to_street, p.c ? "진행 조건 포탈" : "", p.u ? (p.u === "outside" ? "지도 밖 포탈" : "위치 확인 중") : ""].filter(Boolean).join(" · "))}</small>` : ""}</button>`).join("")}</div></nav>`;
 }
 
 // 원본 프레임 크기에 같은 배율을 적용한다. 미니맵 좌표는 게임 픽셀이 아니므로 별도 공통 배율을 쓴다.
@@ -255,8 +256,19 @@ function mountStage(root, slot, portals, arrival, fallbackStage = "") {
     if (!stage) return;
     const ratio = Number(stage.style.getPropertyValue("--ratio"));
     const actual = image.naturalWidth / image.naturalHeight;
-    // 좌표 기준과 다른 비율의 그림을 억지로 늘리면 지형과 몬스터 위치가 어긋난다.
-    if (ratio > 0 && Math.abs(actual / ratio - 1) > 0.02) pictureFailed();
+    // 정상 전체 그림은 미니맵으로 바꾸지 않는다. 기준점이 불일치하면 실제 비율로
+    // 표시하고 검증되지 않은 위치만 숨긴다. 아래 포탈 이동 버튼은 그대로 쓴다.
+    if (ratio > 0 && Math.abs(actual / ratio - 1) > 0.02) {
+      if (stage.classList.contains("is-full")) {
+        stage.querySelector(".map-stage-layer")?.remove();
+        stage.style.setProperty("--ratio", String(actual));
+        stage.dataset.frameWidth = String(image.naturalWidth);
+        let note = slot.querySelector("[data-map-picture-notice]");
+        if (!note) { note = document.createElement("p"); note.className = "hint"; note.dataset.mapPictureNotice = ""; note.setAttribute("role", "status"); stage.closest("[data-stage-wrap]").after(note); }
+        note.textContent = "전체 맵은 표시했지만 위치 정보가 맞지 않아 맵 위의 위치 표시를 숨겼습니다. 아래 포탈 버튼으로 이동할 수 있습니다.";
+        fitStage(slot);
+      } else pictureFailed();
+    }
   }
   slot.addEventListener("error", event => {
     // 공통 이미지 처리기가 다른 버전을 모두 시도한 뒤 교체한 경우에만 대체한다.

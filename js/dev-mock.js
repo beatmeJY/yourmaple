@@ -615,8 +615,8 @@ const RPCS = {
   // 맵 정보(sql/076 흉내). 처음 열면 연습용 맵 3개를 넣는다(예전 가짜 DB 에도 생기게).
   catalog_search_maps({p_query="",p_street="",p_page=0}={}) {
     const norm=v=>String(v??"").replace(/\s+/g,"").toLowerCase(), q=norm(p_query);
-    const matched=mockMaps().map(m=>({...m,...mapMonsters(m.id)})).filter(m=>m.monster_count>0&&(!q||norm(m.name).includes(q)||norm(m.street_name).includes(q)||String(m.source_id)===p_query.trim()||m.all.some(x=>norm(x.name).includes(q))));
-    const filtered=matched.filter(m=>!p_street||m.street_name===p_street).sort((a,b)=>(a.min_level??0)-(b.min_level??0)||a.name.localeCompare(b.name));
+    const matched=mockMaps().map(m=>({...m,...mapMonsters(m.id)})).filter(m=>(!q||norm(m.name).includes(q)||norm(m.street_name).includes(q)||String(m.source_id)===p_query.trim()||m.all.some(x=>norm(x.name).includes(q))));
+    const filtered=matched.filter(m=>!p_street||m.street_name===p_street).sort((a,b)=>(a.min_level??Infinity)-(b.min_level??Infinity)||a.name.localeCompare(b.name));
     const streets={};for(const m of matched)streets[m.street_name??""]=(streets[m.street_name??""]??0)+1;
     return {rows:filtered.slice(p_page*24,p_page*24+24).map(({all,portals:_p,spawns:_s,minimap,render,...m})=>({...m,image_v:minimap?.v??render?.v??null,monsters:all.slice(0,4)})),total:filtered.length,streets,revision:1};
   },

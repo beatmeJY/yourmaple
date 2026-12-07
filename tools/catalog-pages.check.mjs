@@ -41,6 +41,7 @@ try {
       { id: "p2", source_id: 100000000, name: "<헤네>&\"", street_name: "", render: null, minimap: { v: "cms/200" }, portals: [] },
       { id: "p3", source_id: 0, name: "잘못된 번호" },
       { id: "p4", source_id: 270000100, name: "시간의 신전", render: { v: "../x" }, minimap: null },
+      { id: "p5", source_id: 701000000, name: "소수 버전 맵", render: { v: "vms/0.17", ox: 0, oy: 0, w: 100, h: 100 }, minimap: null, portals: [] },
     ],
     map_monsters: [
       { map_id: "p1", monster_id: "m6", max_count: 1 },
@@ -54,7 +55,7 @@ try {
   // 맵 메뉴가 관리자 전용이어도 생성 내용은 검사할 수 있게 --include-admin 을 준다(관리자 전용일 때 건너뛰는 것은 아래 7)에서 본다).
   const run = spawnSync("python3", ["tools/build_catalog_pages.py", out, "--fixture", fixturePath, "--include-admin"], { cwd: root, encoding: "utf8" });
   assert.equal(run.status, 0, run.stderr);
-  assert.match(run.stdout, /몬스터 페이지 5개 · 아이템 페이지 3개 · 맵 페이지 3개/);
+  assert.match(run.stdout, /몬스터 페이지 5개 · 아이템 페이지 3개 · 맵 페이지 4개/);
 
   // 1) 주소는 몬스터 번호, 번호가 없으면 id. 같은 번호·이상한 번호는 건너뛴다.
   const snail = readFileSync(join(out, "monsters", "100100", "index.html"), "utf8");
@@ -126,6 +127,8 @@ try {
   assert.ok(east.includes("&lt;헤네&gt;"));
   const temple = readFileSync(join(out, "maps", "270000100", "index.html"), "utf8");
   assert.ok(temple.includes("https://maplestory.io/api/gms/83/map/270000100/minimap") && !temple.includes("../x"));
+  const dotted = readFileSync(join(out, "maps", "701000000", "index.html"), "utf8");
+  assert.ok(dotted.includes("https://maplestory.io/api/vms/0.17/map/701000000/render/900"));
   assert.ok(!existsSync(join(out, "maps", "0")));
 
   // 4) 사이트맵: 예전 몬스터 주소는 지우고 새 주소만, 기본 주소는 유지
@@ -134,7 +137,7 @@ try {
   assert.ok(sitemap.includes("<loc>https://yourmaple.kr/monsters/</loc>"));
   assert.equal((sitemap.match(/\/monsters\/[^<]+\/<\/loc>/g) || []).length, 5);
   assert.equal((sitemap.match(/\/items\/[^<]+\/<\/loc>/g) || []).length, 3);
-  assert.equal((sitemap.match(/\/maps\/[^<]+\/<\/loc>/g) || []).length, 3);
+  assert.equal((sitemap.match(/\/maps\/[^<]+\/<\/loc>/g) || []).length, 4);
 
   // 5) 소개 페이지 목록
   const intro = readFileSync(join(out, "monsters", "index.html"), "utf8");
@@ -152,7 +155,7 @@ try {
   writeFileSync(fixturePath, JSON.stringify(fixture));
   const plain = spawnSync("python3", ["tools/build_catalog_pages.py", join(out, "plain"), "--fixture", fixturePath], { cwd: root, encoding: "utf8" });
   assert.equal(plain.status, 0, plain.stderr);
-  assert.match(plain.stdout, adminOnly ? /맵 페이지 0개/ : /맵 페이지 3개/);
+  assert.match(plain.stdout, adminOnly ? /맵 페이지 0개/ : /맵 페이지 4개/);
   assert.equal(existsSync(join(out, "plain", "maps", "100010000", "index.html")), !adminOnly);
   console.log("catalog-pages check 통과");
 } finally {

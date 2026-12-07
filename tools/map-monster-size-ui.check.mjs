@@ -36,7 +36,7 @@ try {
   try {if((await fs.stat(file)).isDirectory())file=path.join(file,'index.html');await fs.access(file);}catch{file=path.join(root,'index.html');}
   const relative=path.relative(root,file);
   const body=process.env.MAP_SIZE_BASELINE==='1'&&['js/pages/maps.js','css/styles.css'].includes(relative)?execFileSync('git',['show',`HEAD:${relative}`],{cwd:root}):await fs.readFile(file);
-  return r.fulfill({body,contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.png')?'image/png':'text/html'});
+  return r.fulfill({body,contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.png')?'image/png':file.endsWith('.svg')?'image/svg+xml':'text/html'});
  });
  context.setDefaultTimeout(15000);
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -65,8 +65,8 @@ try {
  const check=async(minimap=false)=>{
   // 폭 변경 뒤 ResizeObserver가 원본 배율을 다시 적용할 때까지 기다린다.
   await page.waitForFunction(minimap=>{const stage=document.querySelector('[data-stage]');if(!stage)return false;const scale=minimap?.5:stage.clientWidth/Number(stage.dataset.frameWidth);return [...document.querySelectorAll('.map-spawn img')].filter(i=>i.complete&&i.naturalWidth>8).every(i=>Math.abs(i.getBoundingClientRect().width/i.naturalWidth-scale)<.002);},minimap);
-  const list=await dims();assert.ok(list.length>2);
-  const scale=await page.locator('[data-stage]').evaluate(el=>el.clientWidth/Number(el.dataset.frameWidth));
+  // 배율과 표시 크기를 같은 레이아웃 시점에 읽는다(별도 호출 사이의 리사이즈 경합 방지).
+  const {list,scale}=await page.evaluate(()=>({scale:document.querySelector('[data-stage]').clientWidth/Number(document.querySelector('[data-stage]').dataset.frameWidth),list:[...document.querySelectorAll('.map-spawn img')].filter(x=>x.complete&&x.naturalWidth>8).map(x=>({w:x.getBoundingClientRect().width,h:x.getBoundingClientRect().height,nw:x.naturalWidth,nh:x.naturalHeight}))}));assert.ok(list.length>2);
   for(const d of list){assert.ok(Math.abs(d.w/d.nw-(minimap?.5:scale))<.002);assert.ok(Math.abs(d.h/d.nh-(minimap?.5:scale))<.002);}
   const snail=list.find(x=>x.nw===40),slime=list.find(x=>x.nw===56);assert.ok(slime.w>snail.w&&slime.h>snail.h);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
@@ -100,12 +100,16 @@ try {
   await page.waitForFunction(()=>document.querySelector('.map-spawn')?.style.getPropertyValue('--mob-w'));
   assert.equal(await page.locator('[data-stage-wrap]').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);await check();
  }
- // 전체 그림 실패/메타데이터 비율 불일치는 좌표에 맞는 미니맵으로 대체한다.
- for(const mode of ['error','mismatch']){
+ // 전체 그림 로딩 실패는 좌표에 맞는 미니맵으로 대체한다.
+ for(const mode of ['error']){
   pictureMode=mode;await page.reload();await page.locator('[data-map-picture-notice]').waitFor();
   await page.waitForFunction(()=>document.querySelector('.map-spawn')?.style.getPropertyValue('--mob-w'));
   assert.equal(await page.locator('.map-stage.is-full').count(),0);await check(true);
  }
+ // 정상 로딩한 전체 맵의 기준만 다르면 이미지는 유지하고 틀린 위치만 숨긴다.
+ pictureMode='mismatch';await page.reload();await page.waitForFunction(()=>document.querySelector('[data-map-picture-notice]')?.textContent.includes('전체 맵은 표시'));
+ assert.equal(await page.locator('.map-stage.is-full').count(),1);assert.equal(await page.locator('.map-stage-layer').count(),0);
+ assert.equal(await page.locator('.map-stage > img').evaluate(img=>img.naturalWidth),500);
  pictureMode='unavailable';await page.reload();await page.waitForFunction(()=>document.querySelector('[data-map-picture-notice]')?.textContent.includes('위치 표시를 숨겼'));
  assert.equal(await page.locator('.map-stage-layer').count(),0);assert.ok(await page.locator('.map-exits [data-portal]').count()>0);
  pictureMode='normal';
@@ -138,7 +142,7 @@ try {
  await page.waitForURL('**/maps/100000000/**');
  await page.getByRole('heading',{name:'헤네시스',exact:true}).waitFor();
  assert.deepEqual(errors,[]);
- console.log('맵 몬스터 크기: PC1280·375 원본 비율/맵 배율/미니맵/지연 로딩/빈 프레임 대체/불러오기 실패/넓은 맵 폭 제한/그림 실패·비율 불일치 미니맵 대체 통과');
+ console.log('맵 몬스터 크기: PC1280·375 원본 비율/맵 배율/미니맵/지연 로딩/빈 프레임 대체/불러오기 실패/넓은 맵 폭 제한/그림 실패 미니맵 대체·정상 비율 불일치 전체그림 유지 통과');
  await context.close();
 }finally{await browser.close();}
 

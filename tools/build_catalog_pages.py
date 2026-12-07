@@ -298,7 +298,7 @@ def item_page(item, drops, monsters, monster_links):
                  url=f"{SITE}/items/{slug(item)}/", crumb_label="메랜 아이템 도감", crumb_href="/items/", name=name, body=body, kind="아이템")
 
 
-MAP_VERSION = re.compile(r"^[a-z]{3}/\d{1,4}$")
+MAP_VERSION = re.compile(r"^[a-z]{3}/\d{1,4}(?:\.\d{1,3})?$")
 
 
 def map_image(map_row):

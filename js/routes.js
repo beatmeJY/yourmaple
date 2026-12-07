@@ -22,7 +22,7 @@ const allCategories = [
   { id: "enhance", label: "강화", glyph: "⚒", icon: "img/enhance-icon.png", hue: 285, routes: [{ id: "chaos-scroll", label: "혼돈의 주문서" }, { id: "enhance", label: "강화 계산", dev: true }] },
   { id: "quest", label: "퀘스트 정보", glyph: "Q", icon: "img/quest-icon.png", hue: 85, routes: [{ id: "quests", label: "퀘스트 정보", admin: true }, { id: "my-quests", label: "내 퀘스트 기록", dev: true }] }, // 2026-11-23 공용 퀘스트 정보(sql/077)는 완성 전이라 관리자만, 예전 개인 기록 화면은 숨김
   { id: "monster", label: "몬스터 정보", glyph: "M", icon: "img/monster-icon.png", hue: 65, routes: [{ id: "monsters", label: "몬스터 도감" }] },
-  { id: "map", label: "맵 정보", glyph: "맵", hue: 150, routes: [{ id: "maps", label: "맵 정보" }] }, // 2026-11-29 사용자 요청으로 공개
+  { id: "map", label: "맵 정보", glyph: "맵", icon: "img/map-sleepywood-hotel.png", hue: 150, routes: [{ id: "maps", label: "맵 정보" }] }, // 2026-11-29 사용자 요청으로 공개
   { id: "item", label: "아이템 정보", glyph: "템", icon: "https://maplestory.io/api/gms/100/item/2070006/icon?resize=2", hue: 75, routes: [{ id: "item-catalog", label: "아이템 정보" }] },
   // 물약 효율 순위(2026-11-28 사용자 요청).
   { id: "potion", label: "물약 효율", glyph: "물", icon: "https://maplestory.io/api/gms/100/item/2000000/icon?resize=2", hue: 15, routes: [{ id: "potions", label: "물약 효율" }] },
