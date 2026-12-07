@@ -7,6 +7,7 @@
 import { ZONES } from "./monster-park-calc.js";
 import { nameMatchRank, normalizeSearch } from "./search-match.js";
 import { itemFilterMatch, itemKindKey, itemPart } from "./equipment-groups.js";
+import { questForJob, questJobIds } from "./quest-job-filter.js";
 const DB_KEY = "ym-mock-db";
 const AUTH_KEY = "ym-mock-auth"; // "in" | "out"
 const USER = {
@@ -36,6 +37,8 @@ function seed() {
       { id: "bishop", family: "magician", rank: 4, name: "비숍", color: "#7cc4ff", color_dark: "#2563eb", sort_order: 2 },
       { id: "bowmaster", family: "archer", rank: 4, name: "보우마스터", color: "#8ff0c4", color_dark: "#15803d", sort_order: 3 },
       { id: "nightlord", family: "thief", rank: 4, name: "나이트로드", color: "#c9a6ff", color_dark: "#7c3aed", sort_order: 4 },
+      { id: "soul-master", family: "warrior", rank: null, name: "소울마스터", color: "#ffd27a", color_dark: "#b45309", sort_order: 5 },
+      { id: "aran", family: "warrior", rank: null, name: "아란", color: "#f87171", color_dark: "#dc2626", sort_order: 6 },
     ],
     profiles: [{ id: USER.id, display_name: "목업 사용자", main_character_id: "c0000000-0000-4000-8000-000000000001" }],
     accounts: [
@@ -496,6 +499,12 @@ function mockQuestChains(live) {
     for(const n of members)out.set(n,{root,first:members[0],step:step.get(n)});}
   return out;
 }
+// sql/093 catalog_quest_character_jobs 흉내: 본인 캐릭터만 직업 번호, 아니면 null(거르지 않음).
+function mockQuestJobIds(characterId) {
+  if (!characterId || localStorage.getItem(AUTH_KEY) === "out") return null;
+  const c = rowsOf("characters").find(r => r.id === characterId && r.user_id === USER.id);
+  return c ? questJobIds(c.job_id) : null;
+}
 function mockQuestHit(t, query, lv) {
   const norm=v=>String(v??"").replace(/\s+/g,"").toLowerCase(), q=norm(query);
   return (!q||String(t.source_id)===String(query).trim()||norm(`${t.name}${t.start_npc?.n??""}${t.end_npc?.n??""}${t.region??""}`).includes(q)||[...t.conditions,...t.reward_items].some(x=>norm(x.n).includes(q)))
@@ -676,28 +685,33 @@ const RPCS = {
       condition_count:t.conditions.length,reward_count:t.reward_items.length,rewards:t.reward_items.slice(0,4),chain:t.prerequisites.length+t.next_quests.length>0})),total:filtered.length,regions,revision:1};
   },
   // sql/090·091 흉내: 연속 퀘스트는 첫 퀘스트 기준 한 장, 지역 여러 개·고른 캐릭터의 완료 여부.
-  catalog_quest_board({p_query="",p_regions=null,p_level=null,p_page=0,p_character_id=null,p_status="all"}={}) {
+  // sql/093 흉내: 본인 캐릭터 직업으로 깰 수 있는 퀘스트(ok)·내 직업만 거르기·직업 기준 개수.
+  catalog_quest_board({p_query="",p_regions=null,p_level=null,p_page=0,p_character_id=null,p_status="all",p_my_job=true}={}) {
     const lv=Number(p_level)>=1?Number(p_level):null, regions=Array.isArray(p_regions)&&p_regions.length?p_regions:null;
+    const ids=mockQuestJobIds(p_character_id), filter=p_my_job!==false&&!!ids;
     const done=new Set(rowsOf("character_catalog_quests").filter(r=>p_character_id&&r.character_id===p_character_id).map(r=>Number(r.quest_source_id)));
     const live=mockQuests().filter(t=>!t.deleted_at), chains=mockQuestChains(live), by=new Map(live.map(t=>[t.source_id,t]));
     const groups=new Map();
-    for(const t of live){const m=chains.get(t.source_id), key=m?m.root:t.source_id;const g=groups.get(key)??groups.set(key,{key,m,list:[]}).get(key);g.list.push({t,step:m?.step??0,done:done.has(t.source_id),hit:mockQuestHit(t,p_query,lv)});}
-    const items=[...groups.values()].map(g=>{const first=by.get(g.m?g.m.first:g.key);return {...g,first,region:first.region??"",n:g.list.length,doneN:g.list.filter(x=>x.done).length,hits:g.list.filter(x=>x.hit).length,hitDone:g.list.filter(x=>x.hit&&x.done).length};}).filter(i=>i.hits>0);
+    for(const t of live){const m=chains.get(t.source_id), key=m?m.root:t.source_id;const g=groups.get(key)??groups.set(key,{key,m,list:[]}).get(key);g.list.push({t,step:m?.step??0,done:done.has(t.source_id),hit:mockQuestHit(t,p_query,lv),ok:questForJob(t,ids)});}
+    const regionOf=g=>by.get(g.m?g.m.first:g.key).region??"";
+    const regionCount={},doneCount={},jobCount={},jobDone={};
+    for(const g of groups.values())for(const x of g.list){const r=regionOf(g);if(x.hit){regionCount[r]=(regionCount[r]??0)+1;if(x.done)doneCount[r]=(doneCount[r]??0)+1;if(x.ok){jobCount[r]=(jobCount[r]??0)+1;if(x.done)jobDone[r]=(jobDone[r]??0)+1;}}}
+    const items=[...groups.values()].map(g=>({...g,list:filter?g.list.filter(x=>x.ok):g.list})).filter(g=>g.list.length).map(g=>{const first=by.get(g.m?g.m.first:g.key);return {...g,first,region:first.region??"",ok:g.list.some(x=>x.ok),n:g.list.length,doneN:g.list.filter(x=>x.done).length,hits:g.list.filter(x=>x.hit).length,hitDone:g.list.filter(x=>x.hit&&x.done).length};}).filter(i=>i.hits>0);
     const pos=i=>regions?regions.indexOf(i.region):0;
     const filtered=items.filter(i=>(!regions||regions.includes(i.region))&&(p_status==="all"||!["todo","done"].includes(p_status)||(p_status==="done"?i.doneN===i.n:i.doneN<i.n)))
       .sort((a,b)=>pos(a)-pos(b)||(a.first.min_level??999)-(b.first.min_level??999)||a.first.name.localeCompare(b.first.name));
-    const regionCount={},doneCount={};for(const i of items){regionCount[i.region]=(regionCount[i.region]??0)+i.hits;if(i.hitDone)doneCount[i.region]=(doneCount[i.region]??0)+i.hitDone;}
     return {rows:filtered.slice(p_page*24,p_page*24+24).map(i=>{const t=i.first;const row={id:t.id,source_id:t.source_id,name:t.name,min_level:t.min_level,max_level:t.max_level,jobs:t.jobs,reward_exp:t.reward_exp,reward_meso:t.reward_meso,region:t.region,start_npc:t.start_npc,
-      condition_count:t.conditions.length,reward_count:t.reward_items.length,rewards:t.reward_items.slice(0,4),chain:t.prerequisites.length+t.next_quests.length>0,done:i.doneN===i.n};
+      condition_count:t.conditions.length,reward_count:t.reward_items.length,rewards:t.reward_items.slice(0,4),chain:t.prerequisites.length+t.next_quests.length>0,done:i.doneN===i.n,ok:i.ok};
       if(!i.m)return row;const levels=i.list.map(x=>x.t.min_level).filter(v=>v!=null);const next=i.list.filter(x=>!x.done).sort((a,b)=>a.step-b.step||(a.t.min_level??999)-(b.t.min_level??999)||a.t.source_id-b.t.source_id)[0]?.t;
       return {...row,chain_root:i.key,chain_size:i.n,chain_done:i.doneN,chain_hits:i.hits,chain_hit_done:i.hitDone,chain_levels:[levels.length?Math.min(...levels):null,levels.length?Math.max(...levels):null],next:next?{source_id:next.source_id,name:next.name,min_level:next.min_level,region:next.region}:null};}),
-      total:filtered.length,regions:regionCount,done_regions:doneCount,revision:1};
+      total:filtered.length,regions:regionCount,done_regions:doneCount,job_known:!!ids,
+      ...(ids?{job_regions:jobCount,job_done_regions:jobDone,job_total:live.filter(t=>questForJob(t,ids)).length,job_done:live.filter(t=>questForJob(t,ids)&&done.has(t.source_id)).length}:{}),revision:1};
   },
   catalog_quest_chain({p_root,p_character_id=null,p_query="",p_level=null}={}) {
     const lv=Number(p_level)>=1?Number(p_level):null, live=mockQuests().filter(t=>!t.deleted_at), chains=mockQuestChains(live);
     const done=new Set(rowsOf("character_catalog_quests").filter(r=>p_character_id&&r.character_id===p_character_id).map(r=>Number(r.quest_source_id)));
     return live.filter(t=>chains.get(t.source_id)?.root===Number(p_root)).map(t=>({t,m:chains.get(t.source_id)})).sort((a,b)=>a.m.step-b.m.step||(a.t.min_level??999)-(b.t.min_level??999)||a.t.source_id-b.t.source_id)
-      .map(({t,m})=>({source_id:t.source_id,name:t.name,min_level:t.min_level,max_level:t.max_level,region:t.region,start_npc:t.start_npc,jobs:t.jobs,reward_exp:t.reward_exp,step:m.step,first:m.first===t.source_id,done:done.has(t.source_id),hit:mockQuestHit(t,p_query,lv)}));
+      .map(({t,m})=>({source_id:t.source_id,name:t.name,min_level:t.min_level,max_level:t.max_level,region:t.region,start_npc:t.start_npc,jobs:t.jobs,reward_exp:t.reward_exp,step:m.step,first:m.first===t.source_id,done:done.has(t.source_id),hit:mockQuestHit(t,p_query,lv),ok:questForJob(t,mockQuestJobIds(p_character_id))}));
   },
   catalog_quest_detail({p_id=null,p_source_id=null}={}) {
     const all=mockQuests().filter(x=>!x.deleted_at), t=all.find(x=>x.id===p_id||(p_source_id!=null&&x.source_id===Number(p_source_id)));

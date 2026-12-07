@@ -18579,6 +18579,28 @@ a.qc-chain-link:hover, a.qc-chain-link:focus-visible { transform: translateY(-2p
 .qc-area.is-on { border-color: color-mix(in srgb, var(--qc-hue) 60%, transparent); background: color-mix(in srgb, var(--qc-hue) 14%, var(--glass)); color: #f1ffd8; box-shadow: 0 0 20px -8px var(--qc-hue); }
 .qc-area.is-on small { color: color-mix(in srgb, var(--qc-hue) 75%, white); }
 .qc-area.is-clear > span:first-child::after, .catalog-filter-chip.is-clear::after { content: "✓"; margin-left: 5px; color: var(--qc-hue); }
+/* 2026-12-07 직업 기준(sql/093): 내 직업만 스위치·못 깨는 지역·다른 직업 카드 */
+.qc-mine { display: inline-flex; align-items: center; gap: 7px; margin-left: 6px; padding: 6px 12px 6px 8px; border: 0; border-left: 1px solid var(--line); border-radius: 0 var(--radius-pill) var(--radius-pill) 0; background: transparent; color: var(--text-soft); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; transition: color .2s; }
+.qc-mine i { position: relative; width: 26px; height: 15px; border-radius: 99px; background: rgba(255, 255, 255, .12); transition: background .25s; }
+.qc-mine i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: var(--muted); transition: transform .3s var(--spring), background .25s; }
+.qc-mine.is-on { color: #f1ffd8; }
+.qc-mine.is-on i { background: color-mix(in srgb, var(--qc-hue) 45%, transparent); box-shadow: 0 0 10px -2px var(--qc-hue); }
+.qc-mine.is-on i::after { transform: translateX(11px); background: #f1ffd8; }
+.qc-mine:hover { color: var(--text); }
+.qc-mine:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.qc-area small em, .catalog-filter-chip small em { font-style: normal; margin-left: 6px; opacity: .55; font-weight: 600; }
+.qc-area.is-locked:not(.is-on) { opacity: .45; border-style: dashed; }
+.qc-area.is-locked:not(.is-on):hover { opacity: .8; }
+.qc-cant { color: var(--text-soft) !important; }
+.catalog-filter-chip.is-locked:not(.is-on) { opacity: .45; }
+.qc-who-cap { color: var(--muted); font-size: 11px; text-align: right; }
+.qc-who-progress.is-job .qc-who-cap { color: color-mix(in srgb, var(--qc-hue) 70%, white); }
+.qc-who-nojob { color: var(--gold); font-size: 11.5px; text-decoration: underline dotted; text-underline-offset: 3px; }
+.qc-other-job { flex: none; padding: 1px 8px; border-radius: var(--radius-pill); border: 1px dashed rgba(255, 255, 255, .25); color: var(--muted); font-size: 11px; font-weight: 800; }
+.qc-card-top > .qc-other-job { margin-left: auto; }
+.qc-card-top > .qc-chain-mark ~ .qc-other-job, .qc-card-top > .qc-chain-badge ~ .qc-other-job { margin-left: 6px; }
+.qc-cell.is-other-job .qc-card { opacity: .55; filter: saturate(.5); transition: opacity .25s, filter .25s; }
+.qc-cell.is-other-job .qc-card:hover, .qc-cell.is-other-job .qc-card:focus-visible { opacity: 1; filter: none; }
 
 .qc-group-head { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 10px; margin: 10px 2px -2px; font-size: 15px; color: var(--text); animation: ym-fade-up .3s var(--ease-out) both; }
 .qc-group-head::before { content: ""; width: 4px; height: 16px; align-self: center; border-radius: 2px; background: var(--qc-hue); box-shadow: 0 0 10px var(--qc-hue); }
@@ -18719,9 +18741,12 @@ a.qc-chain-link:hover, a.qc-chain-link:focus-visible { transform: translateY(-2p
   .qc-status { display: flex; }
   .qc-status[hidden] { display: none; }
   .qc-status-btn { flex: 1; padding: 6px 8px; }
+  .qc-status { flex-wrap: wrap; border-radius: 18px; }
+  .qc-mine { flex: 1 1 100%; justify-content: center; margin: 2px 0 0; border-left: 0; border-top: 1px solid var(--line); border-radius: 0 0 16px 16px; }
+  .qc-who-cap { text-align: left; }
   .qc-area { min-width: 96px; padding: 8px 11px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .qc-picker, .qc-pick-card, .qc-who-bar, .qc-area, .qc-group-head, .qc-cell, .qc-cell.just-done .qc-check, .qc-done-toggle.is-done .qc-done-box { animation: none; }
-  .qc-pick-card, .qc-area, .qc-check, .qc-done-toggle, .qc-who-gauge i, .qc-area-gauge i { transition: none; }
+  .qc-pick-card, .qc-area, .qc-check, .qc-done-toggle, .qc-who-gauge i, .qc-area-gauge i, .qc-mine i, .qc-mine i::after, .qc-cell.is-other-job .qc-card { transition: none; }
 }

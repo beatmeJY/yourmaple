@@ -31,4 +31,8 @@ assert.equal(questAreaOf("쇼와마을"), "world");
 assert.equal(questAreaOf("에레브"), "ereve");
 assert.equal(questAreaOf("리엔"), "rien");
 assert.equal(QUEST_AREAS.length, 11, "큰 지역 11개 + 기타");
+// 직업 기준 개수(sql/093): 없으면 전체와 같고, 있으면 지역마다 깰 수 있는 수·그중 깬 수
+assert.deepEqual([areas[0].can, areas[0].canDone], [68, 36], "직업 개수가 없으면 전체와 같음");
+const jobAreas = questAreas({ "헤네시스": 37, "에레브": 59, "리엔": 38 }, { "헤네시스": 5, "에레브": 2 }, { "헤네시스": 30, "에레브": 0 }, { "헤네시스": 4, "에레브": 2 });
+assert.deepEqual(jobAreas.map(a => [a.id, a.total, a.done, a.can, a.canDone]), [["victoria", 37, 5, 30, 4], ["ereve", 59, 2, 0, 0], ["rien", 38, 0, 0, 0]], "못 깨는 지역은 0, 깬 수는 깰 수 있는 수를 넘지 않음");
 console.log("quest-regions ok");

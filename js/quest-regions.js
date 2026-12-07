@@ -25,19 +25,24 @@ export function questAreaOf(region) {
 }
 
 // 서버가 돌려준 지역별 개수({지역: n})와 완료 개수로 큰 지역 목록을 만든다.
-// 큰 지역마다 { id, name, total, done, regions: [{ name, total, done }] }, 퀘스트가 없는 큰 지역은 뺀다.
+// 큰 지역마다 { id, name, total, done, can, canDone, regions: [{ name, total, done, can, canDone }] }, 퀘스트가 없는 큰 지역은 뺀다.
+// can·canDone: 고른 캐릭터의 직업이 깰 수 있는 퀘스트 수와 그중 깬 수(sql/093 job_regions·job_done_regions). 직업 기준 개수가 없으면 total·done 과 같다.
 // 지역 순서는 표에 적은 순서, 기타 안에서는 많은 순이고 지역 없음('')은 맨 끝.
-export function questAreas(counts = {}, doneCounts = {}) {
-  const out = [...QUEST_AREAS, OTHER_AREA].map(area => ({ id: area.id, name: area.name, total: 0, done: 0, regions: [] }));
+export function questAreas(counts = {}, doneCounts = {}, jobCounts = null, jobDoneCounts = null) {
+  const out = [...QUEST_AREAS, OTHER_AREA].map(area => ({ id: area.id, name: area.name, total: 0, done: 0, can: 0, canDone: 0, regions: [] }));
   const byId = new Map(out.map(area => [area.id, area]));
   for (const [name, n] of Object.entries(counts ?? {})) {
     const total = Number(n) || 0;
     if (!total) continue;
     const done = Math.min(total, Number(doneCounts?.[name]) || 0);
+    const can = jobCounts ? Math.min(total, Number(jobCounts[name]) || 0) : total;
+    const canDone = jobCounts ? Math.min(can, Number(jobDoneCounts?.[name]) || 0) : done;
     const area = byId.get(questAreaOf(name));
-    area.regions.push({ name, total, done });
+    area.regions.push({ name, total, done, can, canDone });
     area.total += total;
     area.done += done;
+    area.can += can;
+    area.canDone += canDone;
   }
   for (const area of out) {
     const order = new Map((QUEST_AREAS.find(a => a.id === area.id)?.regions ?? []).map((name, index) => [name, index]));
