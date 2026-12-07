@@ -28,7 +28,7 @@
 - 맥 로컬 실행: `python3 -m http.server 5500` → http://127.0.0.1:5500. Windows에서는 `py -3 -m http.server 5500`을 사용한다. `.claude/launch.json`은 현재 저장소에 없다(2026-10-02 Codex 확인 [실측]).
 - 라우팅: `/characters/` 같은 일반 경로를 쓴다. `js/route-url.js`가 화면 ID와 공개 주소를 연결하며, 예전 해시 링크는 조회 조건을 유지한 채 새 주소로 바꾼다.
   - `js/routes.js`: `homeRoute`와 7개 분류 `categories`(id·이름·아이콘 글자·hue·routes). 평평한 `routes`는 여기서 만든다. `quick: true`는 페이지 이동 대신 버튼으로 동작(예: 링크 패널).
-  - 관리자에게만 보이기(2026-11-23 사용자 요청, 퀘스트에 적용; 맵은 2026-11-29 공개): `routes.js`의 route에 `admin: true`를 붙이면 운영 주소에서 관리자(`can_review_catalog`)가 아니면 메뉴·검색·홈에서 빠지고 주소로 열어도 홈으로 간다. 관리자 여부는 로그인 뒤 `main.js`가 확인해 `setAdminMode`로 알린다(`categories`·`routes`는 그때 다시 계산). 로컬·`?dev`에서는 늘 보이므로 로컬 확인은 주소마다 `dev=0`. 맵이 관리자 전용인 동안은 배포 생성기가 맵 검색용 페이지·사이트맵 주소를 만들지 않는다. 공개 화면으로 열 때는 `admin: true`만 지우면 된다. 다만 077·076 함수는 비로그인 읽기 그대로라 API로는 자료를 읽을 수 있다
+  - 관리자에게만 보이기(2026-11-23 사용자 요청; 맵은 2026-11-29, 퀘스트는 2026-12-07 공개 → 지금 적용된 화면 없음): `routes.js`의 route에 `admin: true`를 붙이면 운영 주소에서 관리자(`can_review_catalog`)가 아니면 메뉴·검색·홈에서 빠지고 주소로 열어도 홈으로 간다. 관리자 여부는 로그인 뒤 `main.js`가 확인해 `setAdminMode`로 알린다(`categories`·`routes`는 그때 다시 계산). 로컬·`?dev`에서는 늘 보이므로 로컬 확인은 주소마다 `dev=0`. 맵이 관리자 전용인 동안은 배포 생성기가 맵 검색용 페이지·사이트맵 주소를 만들지 않는다. 공개 화면으로 열 때는 `admin: true`만 지우면 된다. 다만 077·076 함수는 비로그인 읽기 그대로라 API로는 자료를 읽을 수 있다
   - 개발 중인 화면·탭 숨기기: `routes.js`의 route에 `dev: true`(메이커 탭은 `TABS`의 `dev: true`)를 붙이면 운영 주소에서는 메뉴·검색·홈 타일에서 빠지고 주소로 열어도 홈으로 간다. 주소에 `?dev`를 붙이면 그 탭을 닫을 때까지 보이고 `?dev=0`이면 끈다. 로컬(127.0.0.1·localhost)에서는 늘 보인다(`js/dev-mode.js`). 2026-10-11 강화 계산·리버스 제작을 숨김 [실측]
   - `js/router.js`: `pages` 맵에 `id → import("./pages/xxx.js")` 등록. 각 페이지 모듈은 `export async function render(root)`를 가진다.
 - 레이아웃·다크 고정·배경(`mountAmbient`)은 `js/ui.js`, 앱 시작과 전역 클릭 처리는 `js/main.js`. 파티클·성공 연출·효과음은 `js/effects.js`(`burst`, `burstAt`, `celebrate`, `sfx`)를 쓴다.
@@ -69,6 +69,8 @@
 메이커 계산, 리버스 제작, 장비 옵션 부여, 링크 패널, 강화 계산, 캐릭터 규칙은 `docs/domain.md`에 있다. 해당 기능을 고치기 전에 그 파일의 관련 절을 읽고, 새 규칙도 그 파일에 적는다.
 
 ## 7. 현재 상태 (2026-10-29 요약, 상세 이력은 git, 결정은 `docs/domain.md`)
+
+- 2026-12-07 (Claude) 퀘스트 정보 공개(사용자 요청): routes.js quests 의 admin: true 삭제. ?mock=guest&dev=0 메뉴·/quests/ 목록·로그인 안내·상세 열림, 수정·삭제·이력 버튼 없음, 넘침 없음 [실측]
 
 - 2026-12-07 (Claude) 사용자 quests.sql 실행 [진술]. 운영 공개 읽기로 파일과 비교 바뀔 퀘스트 0개, 저주받은 인형 묶음 root 2024 연속 5 유지, 레벨 2097 50·2120 8·2146 35·3106 90·3243 50·3602 37, 1042 완료 조건 빨간 달팽이 5 확인 [실측]
 

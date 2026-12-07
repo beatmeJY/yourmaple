@@ -3,7 +3,7 @@
 // hue는 분류 색(oklch(0.8 0.13 hue))이고, glyph는 사이드바 아이콘 글자입니다. icon(그림 경로)이 있으면 글자 대신 그림을 씁니다(무릉도장, 2026-10-21).
 // quick: true는 페이지 이동 대신 버튼으로 동작합니다(예: 링크 패널).
 // dev: true는 개발 중이라 운영 주소에서는 숨깁니다(주소에 ?dev 를 붙이면 보임, js/dev-mode.js).
-// admin: true는 아직 완성되지 않아 관리자(도감 검토 운영자) 계정에만 보입니다(2026-11-23 사용자 요청: 맵·퀘스트).
+// admin: true는 아직 완성되지 않아 관리자(도감 검토 운영자) 계정에만 보입니다(2026-11-23 사용자 요청. 맵은 2026-11-29, 퀘스트는 2026-12-07 공개).
 //   운영 주소에서 관리자가 아니면 메뉴·검색·홈에서 빠지고 주소로 열어도 홈으로 갑니다. 로컬·?dev 에서는 늘 보입니다.
 //   관리자 여부는 로그인 뒤 main.js 가 확인해 setAdminMode 로 알려 줍니다.
 // until: "YYYY-MM-DD"는 이벤트 화면이라 그날(서울)이 지나면 운영 주소에서 숨깁니다(몬스터파크, 2026-10-27).
@@ -20,7 +20,7 @@ const allCategories = [
   { id: "dojo", label: "무릉도장", glyph: "武", icon: "img/dojo-icon.png", hue: 25, routes: [{ id: "dojo", label: "층별 기록 · 허리띠 시세" }] },
   { id: "maker", label: "메이커", glyph: "◆", icon: "img/maker-icon.png", hue: 210, routes: [{ id: "maker", label: "보석 제작" }, { id: "maker-craft", label: "리버스 제작" }, { id: "maker-enchant", label: "장비 옵션 부여" }] },
   { id: "enhance", label: "강화", glyph: "⚒", icon: "img/enhance-icon.png", hue: 285, routes: [{ id: "chaos-scroll", label: "혼돈의 주문서" }, { id: "enhance", label: "강화 계산", dev: true }] },
-  { id: "quest", label: "퀘스트 정보", glyph: "Q", icon: "img/quest-icon.png", hue: 85, routes: [{ id: "quests", label: "퀘스트 정보", admin: true }, { id: "my-quests", label: "내 퀘스트 기록", dev: true }] }, // 2026-11-23 공용 퀘스트 정보(sql/077)는 완성 전이라 관리자만, 예전 개인 기록 화면은 숨김
+  { id: "quest", label: "퀘스트 정보", glyph: "Q", icon: "img/quest-icon.png", hue: 85, routes: [{ id: "quests", label: "퀘스트 정보" }, { id: "my-quests", label: "내 퀘스트 기록", dev: true }] }, // 2026-12-07 사용자 요청으로 공용 퀘스트 정보(sql/077) 공개, 예전 개인 기록 화면은 숨김
   { id: "monster", label: "몬스터 정보", glyph: "M", icon: "img/monster-icon.png", hue: 65, routes: [{ id: "monsters", label: "몬스터 도감" }] },
   { id: "map", label: "맵 정보", glyph: "맵", icon: "img/map-victoria.png", hue: 150, routes: [{ id: "maps", label: "맵 정보" }] }, // 2026-11-29 사용자 요청으로 공개, 2026-12-07 아이콘을 빅토리아 아일랜드 지도로
   { id: "item", label: "아이템 정보", glyph: "템", icon: "https://maplestory.io/api/gms/100/item/2070006/icon?resize=2", hue: 75, routes: [{ id: "item-catalog", label: "아이템 정보" }] },
