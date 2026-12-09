@@ -1,6 +1,5 @@
 // 사용자 시간표: 한국 시각 기준. 현재 시각(위젯은 서버 시각에 맞춘 serverNow)을 받아 매번 계산한다.
 const MINUTE = 60_000;
-const SHIP_CYCLE = 10 * MINUTE;
 const HELIOS = [
   { direction: "down", label: "내려감 출발", waiting: false },
   { direction: "up", label: "올라감 출발 대기", waiting: true },
@@ -8,13 +7,15 @@ const HELIOS = [
   { direction: "down", label: "내려감 출발 대기", waiting: true },
 ];
 
-export function transportState(now = Date.now()) {
+export function transportState(now = Date.now(), shipInterval = 10) {
+  if (![10, 15].includes(shipInterval)) throw new RangeError("지원하지 않는 배 출발 간격");
+  const SHIP_CYCLE = shipInterval * MINUTE;
   const minute = Math.floor(now / MINUTE);
   const remainder = ((minute % 4) + 4) % 4;
   const minuteStart = minute * MINUTE;
   const cycleStart = Math.floor(now / SHIP_CYCLE) * SHIP_CYCLE;
-  const boardingAt = cycleStart + 5 * MINUTE;
-  const closesAt = cycleStart + 9 * MINUTE;
+  const boardingAt = cycleStart + (shipInterval - 5) * MINUTE;
+  const closesAt = cycleStart + (shipInterval - 1) * MINUTE;
   const departsAt = cycleStart + SHIP_CYCLE;
   const phase = now < boardingAt ? "waiting" : now < closesAt ? "boarding" : "closed";
   return {

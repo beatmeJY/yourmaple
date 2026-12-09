@@ -1,0 +1,16 @@
+import fs from 'node:fs';import assert from 'node:assert/strict';
+const {PGlite}=await import(process.env.PGLITE_MODULE||'@electric-sql/pglite');const db=new PGlite();const sql=fs.readFileSync('sql/098_transport_ticketing_maps.sql','utf8'),payload=JSON.parse(sql.split('$maps$')[1]);
+try{
+ await db.exec(`create table catalog_maps(id uuid primary key default gen_random_uuid(),source_id int unique,name text,street_name text,name_source text,render jsonb,minimap jsonb,portals jsonb,spawns jsonb default '[]');create table catalog_changes(entity_type text,entity_id uuid,entity_name text,operation text,changes jsonb,release_label text);create table catalog_revision(singleton bool,revision int,updated_at timestamptz);insert into catalog_revision values(true,1,now());`);
+ for(const f of payload.cities)await db.query('insert into catalog_maps(source_id,name,name_source,render,portals,spawns)values($1,$2,$3,$4,$5,$6)',[f.id,'운영자 마을','operator',JSON.stringify({keep:true}),JSON.stringify(f.before_portals.map(p=>({...p,h:true}))),JSON.stringify([{x:1,y:2}])]);
+ const read=async()=>(await db.query('select * from catalog_maps order by source_id')).rows;const before=await read();
+ await db.exec('alter table catalog_changes add constraint reject_history check(false) not valid');await assert.rejects(db.exec(sql),e=>e.code==='23514');assert.deepEqual(await read(),before);await db.exec('alter table catalog_changes drop constraint reject_history');
+ await db.exec(sql);const after=await read();assert.equal(after.length,5);const by=new Map(after.map(m=>[m.source_id,m]));
+ for(const f of payload.cities){const m=by.get(f.id);assert.equal(m.name,'운영자 마을');assert.deepEqual(m.render,{keep:true});assert.deepEqual(m.spawns,[{x:1,y:2}]);assert.deepEqual(m.portals,f.portals.map(p=>f.before_portals.some(q=>q.n===p.n)?{...p,h:true}:p));}
+ for(const f of payload.maps){const m=by.get(f.id);assert.equal(m.name,f.name);assert.equal(m.name_source,'operator');assert.deepEqual(m.render,f.render);assert.equal(m.portals.length,1);const back=m.portals[0],from=by.get(back.to).portals.find(p=>p.n===back.tp);assert.equal(from.to,f.id);assert.equal(from.tp,back.n);}
+ assert.equal(by.get(104020130).portals[0].to,101000000,'메이플랜드 승강장은 구버전 리스항구가 아니라 엘리니아 귀환');assert.equal(by.get(200000000).portals.find(p=>p.n==='top00').to,200000100);
+ const count=(await db.query('select count(*)::int n from catalog_changes')).rows[0].n;assert.equal(count,5);await db.exec(sql);assert.deepEqual(await read(),after);assert.equal((await db.query('select count(*)::int n from catalog_changes')).rows[0].n,count);assert.equal((await db.query('select revision from catalog_revision')).rows[0].revision,2);
+ await db.exec("update catalog_maps set name='관리자 새 이름' where source_id=200000100");await db.exec(sql);assert.equal((await db.query('select name from catalog_maps where source_id=200000100')).rows[0].name,'관리자 새 이름');
+ await db.exec("update catalog_maps set portals=portals||'[{\"n\":\"operator\",\"to\":123}]'::jsonb where source_id=101000000");const changed=await read();await assert.rejects(db.exec(sql),/예상과 다릅니다/);assert.deepEqual(await read(),changed);
+ console.log('SQL098: 매표소/승강장3맵·실제왕복·메이플랜드귀환·기존마을/외형보존·재실행/이력/충돌 원자성 통과');
+}finally{await db.close();}

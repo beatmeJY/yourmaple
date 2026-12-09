@@ -1,0 +1,3 @@
+import assert from 'node:assert/strict';import {portalMarkerHtml} from './map-portal-marker.js';
+assert.equal(portalMarkerHtml(null),'');assert.equal(portalMarkerHtml({x:Infinity,y:0}),'');assert.equal(portalMarkerHtml({x:-1,y:10}),'');
+assert.match(portalMarkerHtml({x:5,y:5},'entry'),/data-route-entry/);assert.match(portalMarkerHtml({x:5,y:5},'entry'),/is-left is-below/);assert.match(portalMarkerHtml({x:95,y:95},'next'),/is-right/);assert.match(portalMarkerHtml({x:50,y:50},'both'),/도착 · 다음 이동/);assert.match(portalMarkerHtml({x:50,y:50},'both'),/data-route-entry data-route-portal/);console.log('포탈 표식: 도착/다음/겹침 구분·모서리·미확인 좌표 숨김 통과');

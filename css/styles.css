@@ -18517,6 +18517,193 @@ a.qc-chain-link:hover, a.qc-chain-link:focus-visible { transform: translateY(-2p
   .mpc-bar i, .mpc-chip, .mpc-save { transition: none; }
 }
 
+/* 포탈 길찾기: 이름·연결만 읽고 브라우저에서 경로를 계산한다. */
+.map-path-matches button { display: flex; flex-direction: column; align-items: start; gap: 4px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); padding: 10px; color: var(--text); background: transparent; cursor: pointer; }
+.map-path-matches button:hover, .map-path-matches button:focus-visible { background: var(--glass); }
+.map-path-matches small, .map-path-route small { color: var(--muted); font-size: 11px; }
+.map-path-condition { display: flex; gap: 8px; align-items: center; margin: 18px 0; font-size: 13px; }
+.map-path-submit { width: 100%; }
+.map-path-route { margin-top: 20px; font-size: 14px; overflow-wrap: anywhere; }
+.map-path-summary { display: flex; flex-direction: column; gap: 6px; padding: 16px; border-radius: 14px; background: var(--glass); }
+.map-path-summary strong { color: var(--gold); font-size: 20px; }
+.map-path-summary span { color: var(--muted); font-size: 12px; }
+.map-path-route ol { list-style: none; margin: 20px 0 0; padding: 0; }
+.map-path-route li { position: relative; display: flex; gap: 16px; padding-bottom: 20px; animation: ym-fade-up .25s var(--ease-out) both; animation-delay: calc(var(--i) * 25ms); }
+.map-path-route li:not(:last-child)::after { content: ""; position: absolute; left: 18px; top: 35px; bottom: 0; width: 1px; background: var(--line); }
+.map-path-dot { flex: none; display: grid; place-items: center; width: 37px; height: 37px; border-radius: 50%; background: var(--glass); border: 1px solid var(--gold); font-size: 11px; color: var(--gold); }
+.map-path-route li > div { display: flex; flex-direction: column; gap: 4px; padding-top: 3px; }
+.map-path-route a { color: var(--text); font-weight: 700; text-decoration: none; }
+.map-path-route a:hover { color: var(--gold); }
+@media (prefers-reduced-motion: reduce) { .map-path-route li { animation: none; } }
+
+.map-path-options { margin-top: 16px; display: grid; gap: 12px; font-size: 13px; }
+.map-path-options > label { display: grid; gap: 6px; }
+.map-path-options select { max-width: 100%; padding: 10px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
+.map-path-options fieldset { display: grid; gap: 9px; border: 1px solid var(--line); border-radius: 12px; padding: 12px; min-width: 0; }
+.map-path-options fieldset label { display: flex; gap: 8px; align-items: center; }
+
+.transport-route-label { display: grid; gap: 5px; margin: 8px 0; color: var(--muted); font-size: 11px; }
+.transport-route-label select { width: 100%; min-width: 0; max-width: 100%; padding: 7px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; font-size: 11px; }
+
+/* 맵 검색과 길찾기를 같은 입력 줄에 배치한다. 다른 도감의 도구 줄에는 적용하지 않는다. */
+.map-search-toolbar.catalog-tools { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(440px, 2fr) auto; align-items: start; gap: 12px; }
+.map-search-toolbar > .catalog-search { margin: 0; gap: 8px; min-width: 0; }
+.map-search-toolbar .catalog-search > span, .map-path-picker > label { display: block; height: 20px; line-height: 20px; font-size: 13px; font-weight: 600; color: var(--muted); margin: 0; }
+.map-path-pickers { display: grid; grid-template-columns: minmax(0,1fr) 36px minmax(0,1fr) auto; gap: 10px; align-items: start; }
+.map-path-picker { min-width: 0; position: relative; }
+.map-path-picker > label { margin-bottom: 8px; }
+.map-search-toolbar .catalog-search input, .map-path-picker input { width: 100%; min-width: 0; height: 48px; box-sizing: border-box; margin: 0; padding: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; color: var(--text); font: inherit; font-size: 13px; }
+.map-path-picker input.is-chosen { border-color: var(--gold); }
+.map-search-toolbar .map-toolbar-refresh, .map-path-pickers .map-path-submit, .map-path-swap { box-sizing: border-box; height: 48px; margin: 28px 0 0; white-space: nowrap; align-self: start; }
+.map-path-pickers .map-path-submit { width: auto; padding: 0 16px; border-color: var(--gold); color: var(--gold); }
+.map-path-swap { width: 36px; padding: 0; }
+.map-path-matches { position: absolute; z-index: 5; top: 81px; left: 0; right: 0; max-height: 260px; overflow-y: auto; background: var(--bg-raised); border-radius: 12px; box-shadow: var(--shadow); }
+.map-path-matches:empty { display: none; }
+.map-path-matches p { padding: 10px; font-size: 12px; }
+.map-path-settings { margin-top: 8px; font-size: 12px; }
+.map-path-settings > summary { width: fit-content; cursor: pointer; color: var(--muted); }
+.map-path-settings[open] { padding-bottom: 12px; }
+.map-path-settings .map-path-options { grid-template-columns: 1fr; }
+.map-path-route[hidden] { display: none; }
+.map-page > .map-path-route { margin: 16px 0 24px; padding: 18px; border: 1px solid var(--line); border-radius: 18px; background: var(--glass); }
+.map-page > .map-path-route ol { display: grid; grid-template-columns: repeat(auto-fit,minmax(230px,1fr)); gap: 8px 20px; }
+@media (max-width: 1200px) { .map-search-toolbar.catalog-tools { grid-template-columns: 1fr auto; } .map-search-toolbar > [data-map-path-inline] { grid-row: 2; grid-column: 1 / -1; } }
+@media (max-width: 600px) {
+ .map-path-pickers { grid-template-columns: minmax(0,1fr) 36px; gap: 10px; }
+ .map-path-picker { grid-column: 1; }
+ .map-path-swap { grid-column: 2; grid-row: 1; }
+ .map-path-pickers .map-path-submit { grid-column: 2; grid-row: 2; width: 36px; padding: 0; overflow: hidden; font-size: 0; }
+ .map-path-pickers .map-path-submit::after { content: '→'; font-size: 20px; }
+ .map-page > .map-path-route ol { grid-template-columns: 1fr; }
+ .map-search-toolbar .map-toolbar-refresh { padding: 0 12px; }
+}
+
+[data-map-browse][hidden] { display: none; }
+.map-path-result-head { display: flex; justify-content: space-between; align-items: start; gap: 16px; margin-bottom: 16px; }
+.map-path-result-head h2 { font-size: 18px; margin: 0 0 8px; }
+.map-path-result-head button { flex: none; }
+.map-path-choices { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,300px),1fr)); gap: 16px; align-items: start; }
+.map-path-choice { min-width: 0; padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg-raised); }
+.map-path-choice.is-recommended { border-color: var(--gold); background: color-mix(in srgb,var(--gold) 5%,var(--bg-raised)); }
+.map-path-choice-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; }
+.map-path-choice-top strong { color: var(--gold); font-size: 18px; }
+.map-path-choice h3 { font-size: 14px; line-height: 1.6; }
+.map-path-choice > p { color: var(--muted); font-size: 12px; }
+.map-path-choice summary { cursor: pointer; font-size: 13px; padding: 8px 0; }
+.map-page .map-path-choice ol { display: block; }
+@media(max-width:600px) { .map-path-result-head { flex-direction: column; } }
+
+/* 선택 목록은 지역 칩과 맵 카드의 stacking context 위에서 클릭을 받는다. */
+.map-search-toolbar { position: relative; z-index: 30; }
+.map-path-picker.is-open { z-index: 40; }
+.map-path-picker.is-open .map-path-matches { z-index: 50; pointer-events: auto; }
+.map-path-choice.is-selected { outline: 2px solid var(--gold); outline-offset: 2px; }
+.map-path-choose { margin-top: 10px; }
+.map-path-choose[aria-pressed="true"] { color: var(--gold); border-color: var(--gold); }
+.map-route-guide { margin-top: 24px; }
+.map-route-guide-head h3 { font-size: 17px; }
+.map-route-chain { display: grid; }
+.map-route-stop { min-width: 0; border: 1px solid var(--line); border-radius: 18px; background: var(--bg-raised); padding: 16px; }
+.map-route-stop > header { display: flex; gap: 12px; align-items: center; margin-bottom: 14px; }
+.map-route-stop h4 { margin: 0 0 4px; font-size: 16px; }
+.map-route-stop h4 a { color: var(--text); text-decoration: none; }
+.map-route-stop small { color: var(--muted); font-size: 12px; }
+.map-route-picture { overflow: hidden; border-radius: 12px; background: var(--bg); min-height: 70px; }
+.map-route-image-frame { position: relative; }
+.map-route-map-image { width: 100%; height: auto; display: block; }
+.map-route-portal { position: absolute; display: flex; flex-direction: column; align-items: center; transform: translate(-50%,-100%); color: var(--gold); pointer-events: none; filter: drop-shadow(0 0 5px var(--bg)); }
+.map-route-portal i { font-style: normal; font-size: 34px; font-weight: 900; line-height: 1; animation: map-route-point 1s ease-in-out infinite alternate; }
+.map-route-portal b { padding: 3px 7px; border-radius: 7px; background: var(--bg); border: 1px solid var(--gold); font-size: 11px; white-space: nowrap; }
+.map-route-instruction { display: flex; flex-direction: column; gap: 7px; margin-top: 12px; padding: 12px; border-left: 3px solid var(--gold); background: var(--glass); }
+.map-route-instruction strong { font-size: 14px; }
+.map-route-instruction span { font-size: 12px; color: var(--muted); }
+.map-route-picture > .hint, .map-route-picture > p { padding: 12px; }
+.map-route-picture [data-route-image-note]:empty { display: none; }
+.map-route-connector { color: var(--gold); font-size: 28px; text-align: center; padding: 10px; }
+.map-route-arrived { color: var(--gold); }
+@keyframes map-route-point { to { transform: translateY(-4px); } }
+@media(prefers-reduced-motion:reduce){ .map-route-portal i { animation: none; } }
+
+.map-route-portal::after { content: ""; position: absolute; width: 7px; height: 7px; left: calc(50% - 3.5px); bottom: -3.5px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 10px var(--gold); }
+
+.map-path-choice > .map-path-fee { color: var(--gold); font-weight: 700; }
+.map-path-reason { line-height: 1.7; }
+.map-path-reason b { color: var(--text); }
+
+/* 경로 비교: 긴 설명 대신 시간·맵 수·요금을 같은 순서로 읽는다. */
+.map-path-choices { grid-template-columns: repeat(auto-fit,minmax(min(100%,340px),1fr)); gap: 18px; }
+.map-path-choice { display: flex; flex-direction: column; padding: 22px; border-radius: 20px; transition: border-color .2s, transform .2s; }
+.map-path-choice:hover { transform: translateY(-2px); }
+.map-path-choice-top { justify-content: space-between; }
+.map-path-rank { font-size: 13px; font-weight: 800; letter-spacing: .12em; color: var(--muted); }
+.map-path-choice h3 { margin: 14px 0 10px; font-size: 21px; font-weight: 800; line-height: 1.4; letter-spacing: -.025em; }
+.map-path-reason-chip { width: fit-content; max-width: 100%; border-radius: 7px; padding: 5px 9px; background: var(--glass); color: var(--text); font-size: 13px; font-weight: 600; }
+.map-path-choice.is-recommended .map-path-reason-chip { color: var(--gold); background: color-mix(in srgb,var(--gold) 12%,transparent); }
+.map-path-stats { display: grid; grid-template-columns: 1.2fr .8fr; gap: 18px 12px; padding: 20px 0 16px; margin: 16px 0 0; border-top: 1px solid var(--line); }
+.map-path-stats > div { min-width: 0; }
+.map-path-stats dt { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+.map-path-stats dd { margin: 0; font-size: 27px; font-weight: 800; letter-spacing: -.035em; color: var(--text); line-height: 1.25; font-variant-numeric: tabular-nums; }
+.map-path-stats dd b { font-weight: inherit; }
+.map-path-stats dd small { font-size: 14px; font-weight: 500; margin-left: 5px; color: var(--muted); letter-spacing: 0; }
+.map-path-cost-stat { grid-column: 1 / -1; }
+.map-path-cost-stat dd { font-size: 23px; }
+.map-path-choice.is-recommended .map-path-stats > div:first-child dd { color: var(--gold); }
+.map-path-choice > .map-path-cost-note { font-size: 13px; line-height: 1.5; margin: -6px 0 12px; color: var(--muted); }
+.map-path-items { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 16px; font-size: 12px; }
+.map-path-items > span { color: var(--muted); margin-right: 2px; }
+.map-path-items b { padding: 4px 7px; border-radius: 6px; background: var(--glass); color: var(--text); font-weight: 500; }
+.map-path-choice .map-path-choose { width: 100%; min-height: 44px; margin-top: auto; font-size: 15px; font-weight: 700; }
+.map-path-choice.is-recommended .map-path-choose { border-color: color-mix(in srgb,var(--gold) 60%,var(--line)); color: var(--gold); }
+.map-path-result-head h2 { font-size: 22px; font-weight: 800; }
+.map-path-result-head .hint { font-size: 13px; line-height: 1.5; }
+@media(max-width:600px) { .map-path-choice { padding: 20px; } .map-path-choice h3 { font-size: 20px; } .map-path-stats dd { font-size: 25px; } }
+@media(prefers-reduced-motion:reduce) { .map-path-choice { transition: none; } .map-path-choice:hover { transform: none; } }
+
+.map-path-choices { align-items: stretch; }
+.map-path-choice h3 { min-height: 2.8em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+
+/* 지역 표식은 작은 크기를 유지하고 이름·맵 수보다 앞에서 읽습니다. */
+.map-region-icon { display: inline-block; width: 20px; height: 20px; flex: 0 0 20px; object-fit: contain; vertical-align: middle; }
+.map-region-icon[hidden] { display: none; }
+[data-map-streets] .catalog-filter-chip { display: inline-flex; align-items: center; gap: 6px; }
+.map-card-street { display: inline-flex; align-items: center; gap: 6px; }
+.map-path-picker > label { display: flex; align-items: center; gap: 7px; min-height: 20px; }
+.map-path-selected-icon { display: inline-flex; height: 20px; }
+.map-path-matches [data-path-pick] { display: flex; flex-direction: row; align-items: center; gap: 9px; }
+.map-path-match-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; text-align: left; }
+.map-path-match-copy b { overflow-wrap: anywhere; }
+.map-route-region { display: inline-flex; align-items: center; gap: 5px; margin-top: 3px; }
+
+/* 도착/다음 포탈: 좌표 중심의 작은 링과 항상 보이는 이름표. */
+.map-location-pin { --pin-color: var(--gold); position: absolute; z-index: 6; width: 1px; height: 1px; color: var(--pin-color); pointer-events: none; }
+.map-location-pin.is-entry { --pin-color: var(--gain); }
+.map-location-ring { position: absolute; width: 22px; height: 22px; left: -11px; top: -11px; border: 2px solid var(--pin-color); border-radius: 50%; background: color-mix(in srgb,var(--pin-color) 15%,transparent); box-shadow: 0 0 14px color-mix(in srgb,var(--pin-color) 55%,transparent), inset 0 0 8px color-mix(in srgb,var(--pin-color) 35%,transparent); }
+.map-location-ring::after { content: ""; position: absolute; width: 5px; height: 5px; left: 50%; top: 50%; transform: translate(-50%,-50%); border-radius: 50%; background: var(--pin-color); }
+.map-location-pin > b { position: absolute; left: 0; bottom: 17px; transform: translateX(-50%); display: flex; align-items: center; gap: 5px; white-space: nowrap; padding: 5px 8px; border: 1px solid color-mix(in srgb,var(--pin-color) 65%,var(--line)); border-radius: 8px; background: color-mix(in srgb,var(--bg) 94%,transparent); color: var(--text); box-shadow: var(--shadow); font-size: 11px; line-height: 1.2; font-weight: 750; }
+.map-location-pin em { font-style: normal; color: var(--pin-color); }
+.map-location-pin.is-left > b { transform: none; left: -8px; }
+.map-location-pin.is-right > b { transform: translateX(-100%); left: 8px; }
+.map-location-pin.is-below > b { bottom: auto; top: 17px; }
+.map-location-pin.is-next .map-location-ring { animation: map-location-breathe 1.8s ease-in-out infinite; }
+.map-location-pin.is-both .map-location-ring { border-left-color: var(--gain); border-bottom-color: var(--gain); }
+@keyframes map-location-breathe { 50% { box-shadow: 0 0 22px color-mix(in srgb,var(--pin-color) 70%,transparent); } }
+@media(prefers-reduced-motion:reduce) { .map-location-pin.is-next .map-location-ring { animation: none; } }
+
+/* 경로 지도: 세로 화면은 순서대로, PC 가로 화면은 2~3장씩 비교합니다. */
+.map-route-endpoint { display: inline-block; margin-bottom: 4px; color: var(--gold); font-size: 10px; font-weight: 700; letter-spacing: .04em; }
+.map-route-stop > header > div { min-width: 0; }
+.map-route-stop h4 { overflow-wrap: anywhere; }
+@media(min-width:1000px) and (orientation:landscape) {
+  .map-route-chain { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; align-items: start; }
+  .map-route-chain > .map-route-connector { display: none; }
+  .map-route-stop { padding: 14px; }
+  .map-route-stop h4 { font-size: 15px; }
+  .map-route-instruction { padding: 10px; }
+}
+@media(min-width:1600px) and (orientation:landscape) {
+  .map-route-chain { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+
 /* 퀘스트 정보 캐릭터별 체크·지역 묶음(2026-12-07 사용자 요청, sql/090) */
 .qc-page { --qc-hue: hsl(85 60% 58%); }
 .qc-page.is-picking .qc-main, .qc-page.is-picking .qc-who { display: none; }

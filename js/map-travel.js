@@ -1,0 +1,87 @@
+import { mapPathOptions, pathEdgeKey } from './map-path.js';
+// 사용자 확인 규칙(2026-12-07). 마을 간 교통은 승강장/NPC까지 걷는 시간을 포함하지 않는다.
+export const TRAVEL_ROUTES = [
+  {a:101000000,b:200000000,label:'엘리니아 ↔ 오르비스 정기선',kind:'ship',seconds:600,interval:15},
+  {a:200000000,b:220000000,label:'오르비스 ↔ 루디브리엄 정기선',kind:'ship',seconds:300,interval:10},
+  {a:200000000,b:240000000,label:'오르비스 ↔ 리프레 정기선',kind:'ship',seconds:300,interval:10},
+  {a:200000000,b:260000000,label:'오르비스 ↔ 아리안트 정기선',kind:'ship',seconds:300,interval:10},
+  {a:200000000,b:250000000,label:'학',kind:'crane',seconds:60},
+  {a:250000000,b:251000000,label:'학',kind:'crane',seconds:0},
+  {a:230000000,b:251000000,label:'돌고래',kind:'dolphin',seconds:0},
+  {a:101000000,b:130000000,label:'엘리니아 ↔ 에레브 배',kind:'ship',seconds:120},
+  {a:101000000,b:310000000,label:'엘리니아 ↔ 에델슈타인 배',kind:'ship',seconds:120},
+  {a:310000000,b:200000000,label:'에델슈타인 → 오르비스 배',kind:'ship',seconds:260,oneWay:true},
+  {a:130000000,b:200000000,label:'에레브 ↔ 오르비스 배',kind:'ship',seconds:240},
+  {a:101010000,b:240010100,label:'마법의 씨앗',kind:'seed',seconds:0,requires:'seed'},
+  {a:200080200,b:200082100,label:'마법석 활성화 주문서',kind:'scroll',seconds:0,requires:'towerScroll'},
+  {a:222020200,b:222020100,label:'헬리오스탑 엘리베이터',kind:'elevator',seconds:null},
+];
+function travelFare(route,from,to){
+  if(route.kind==='seed')return 30000;
+  if(route.kind==='crane'&&route.seconds===60)return 1000;
+  if(route.kind!=='ship')return null;
+  if(from===101000000&&to===310000000 || from===310000000&&to===200000000)return 800;
+  if(from===101000000&&to===130000000)return 1000;
+  if(route.a===130000000&&route.b===200000000)return 1000;
+  return 6000;
+}
+export function travelGraph(maps,{seed=false,towerScroll=false,victoriaScroll=false}={}){
+  const ids=new Set(maps.map(m=>Number(m.source_id))),extra=new Map();
+  const push=(from,edge)=>{if(!ids.has(from)||!ids.has(edge.to))return;if(!extra.has(from))extra.set(from,[]);extra.get(from).push(edge);};
+  for(const route of TRAVEL_ROUTES){
+    if(route.requires==='seed'&&!seed||route.requires==='towerScroll'&&!towerScroll)continue;
+    for(const [from,to]of(route.oneWay?[[route.a,route.b]]:[[route.a,route.b],[route.b,route.a]])){
+      const meso=travelFare(route,from,to);
+      push(from,{to,n:route.label,travel:{...route,seconds:from===101000000&&to===310000000?140:route.seconds,meso},v:true});
+    }
+  }
+  // 에레브에서만 빅토리아 마을 주문서 사용 가능. 반대 방향은 만들지 않는다.
+  if(victoriaScroll)for(const to of[100000000,101000000,102000000,103000000,104000000,105040300,120000000])push(130000000,{to,n:'빅토리아 마을 귀환 주문서',travel:{kind:'scroll',seconds:0,meso:null,requires:'victoriaScroll',label:'빅토리아 마을 귀환 주문서'},v:true});
+  return maps.map(m=>({...m,portals:[...(m.portals??[]).filter(p=>{
+    const pair=[Number(m.source_id),Number(p.to)].sort((a,b)=>a-b).join(':');
+    // 원문에 일반 포탈처럼 기록된 씨앗·엘리베이터를 무료 도보로 우회하지 않게 한다.
+    return pair!=='101010000:240010100'&&pair!=='222020100:222020200';
+  }),...(extra.get(Number(m.source_id))??[])]}));
+}
+export function travelTimeLabel(travel){
+  if(travel.seconds==null)return '이동 시간 미확인';
+  if(travel.seconds===0)return '즉시 이동';
+  return `${travelDurationLabel(travel.seconds)} 이동`;
+}
+export function travelScheduleLabel(travel){
+  if(travel.interval)return `매시 ${Array.from({length:60/travel.interval},(_,i)=>String(i*travel.interval).padStart(2,'0')).join('·')}분 출발 · 5분 전 탑승 · 1분 전 마감`;
+  return travel.kind==='ship'?'출발 대기 시간 미확인':'';
+}
+
+// 보유한 준비물 경로와, 구매가 필요하다고 명시한 유료 대안을 함께 비교한다.
+export function travelPathOptions(maps,from,to,{includePaid=true,...options}={}){
+  const base=mapPathOptions(travelGraph(maps,options),from,to,options);
+  const paid=includePaid?mapPathOptions(travelGraph(maps,{...options,seed:true,towerScroll:true,victoriaScroll:true}),from,to,options):[];
+  const all=[],seen=new Set();
+  for(const route of [...base,...paid]){
+    const key=JSON.stringify(route.steps.map(s=>pathEdgeKey(s.from.source_id,s.portal)));
+    if(seen.has(key))continue;seen.add(key);
+    const required=[...new Set(route.steps.map(s=>s.portal.travel?.requires).filter(Boolean))];
+    all.push({...route,required,needs:required.filter(key=>!options[key])});
+  }
+  const useful=all.filter(a=>!all.some(b=>a!==b&&['hops','walking','seconds','unknown','fee','feeUnknown'].every(k=>b[k]<=a[k])&&['hops','walking','seconds','unknown','fee','feeUnknown'].some(k=>b[k]<a[k])));
+  useful.sort((a,b)=>options.mode==='hops'?a.hops-b.hops||a.unknown-b.unknown||a.seconds-b.seconds:a.unknown-b.unknown||a.seconds-b.seconds||a.hops-b.hops);
+  const fewest=[...useful].sort((a,b)=>a.hops-b.hops||a.unknown-b.unknown||a.seconds-b.seconds)[0];
+  if(options.mode!=='hops'&&fewest?.unknown){useful.splice(useful.indexOf(fewest),1);useful.unshift(fewest);}
+  const result=[],add=r=>{if(r&&!result.includes(r))result.push(r);};
+  add(useful[0]);add(fewest);add(useful.find(r=>!r.shipCount));add(useful.find(r=>r.required.length));
+  for(const route of useful){if(result.length>=4)break;add(route);}
+  return result.slice(0,4);
+}
+
+export function travelDurationLabel(seconds){
+  const minutes=Math.floor(seconds/60),rest=seconds%60;
+  return [minutes?`${minutes}분`:'',rest?`${rest}초`:''].filter(Boolean).join(' ')||'0분';
+}
+
+// 씨앗은 실제 지도에 등록된 양쪽 스크립트 포탈 좌표만 사용한다.
+export function seedPortalLocation(from, to, portals) {
+  if (![`${101010000}:${240010100}`,`${240010100}:${101010000}`].includes(`${Number(from)}:${Number(to)}`)) return null;
+  const matches=(portals??[]).filter(p=>Number(p.to)===Number(to)&&!p.u&&Number.isFinite(p.x)&&Number.isFinite(p.y));
+  return matches.length===1 ? matches[0] : null;
+}

@@ -1,5 +1,10 @@
-// 맵 정보(2026-11-23 사용자 요청): 우리 도감 몬스터가 나오는 맵만 보여 준다(맵 자체는 수집한 맵 전부를 DB 에 둔다, sql/076).
+import { compareExactMaps } from "../map-search.js";
+import { portalMarkerHtml } from "../map-portal-marker.js";
+import { mapPoint } from "../map-coordinates.js";
+import { mapRegionIcon, mountMapRegionIcons } from "../map-region-icon.js";
+// 맵 정보: 마을·사냥터와 포탈 연결을 보여 준다(sql/076·087). 길찾기는 공개 연결을 브라우저에서 계산한다.
 // 이름은 수집한 한국어 이름, 틀리면 관리자가 "맵 수정"으로 고친다. 그림은 맵마다 정해진 버전(render.v·minimap.v)으로 공개 게임 데이터 서버에서 받는다.
+import { mountMapPathfinder } from "../map-pathfinder.js";
 import { PORTAL_ART, portalFrame, isHiddenPortal } from "../map-portal-art.js";
 import { canReviewCatalog } from "../catalog-review.js";
 import { catalogError } from "../catalog.js";
@@ -35,11 +40,13 @@ function renderImage(sourceId, version) {
 
 export async function render(root) {
   mountCatalogImageFallback(root);
+  mountMapRegionIcons(root);
   const slug = mapSlugFromPath(location.pathname);
   if (slug) { preloadSounds(["portal"]); return renderDetail(root, slug); }
   const params = new URLSearchParams(location.search);
   let street = params.get("street") ?? "", page = 0, loadId = 0, timer, streets = null;
-  root.innerHTML = `<section class="catalog-page map-page"><header class="ym-page-head"><div><h1>맵 정보</h1><p>마을과 사냥터를 찾아보고, 포탈로 이어진 맵을 탐색해 보세요.</p></div></header><div class="catalog-tools"><label class="field catalog-search"><span>맵 검색</span><input data-map-search placeholder="맵·지역·몬스터 이름 (예: 개미굴, 달팽이)" maxlength="100" value="${escapeHtml(params.get("q") ?? "")}" /></label><button type="button" class="mo-ghost" data-map-refresh>새로 확인</button></div><div class="catalog-filters" data-map-streets></div><p class="hint" data-map-count aria-live="polite"></p><div class="map-grid" data-map-list></div><nav class="catalog-pager" aria-label="맵 페이지"><button type="button" data-prev>이전</button><span data-page></span><button type="button" data-next>다음</button></nav></section>`;
+  root.innerHTML = `<section class="catalog-page map-page"><header class="ym-page-head"><div><h1>맵 정보</h1><p>마을과 사냥터를 찾아보고, 포탈로 이어진 맵을 탐색해 보세요.</p></div></header><div class="catalog-tools map-search-toolbar"><label class="field catalog-search"><span>맵 검색</span><input data-map-search placeholder="맵·지역·몬스터 이름 (예: 개미굴, 달팽이)" maxlength="100" value="${escapeHtml(params.get("q") ?? "")}" /></label><div data-map-path-inline></div><button type="button" class="mo-ghost map-toolbar-refresh" data-map-refresh>새로 확인</button></div><section class="map-path-route" data-path-route role="status" aria-live="polite" hidden></section><div data-map-browse><div class="catalog-filters" data-map-streets></div><p class="hint" data-map-count aria-live="polite"></p><div class="map-grid" data-map-list></div><nav class="catalog-pager" aria-label="맵 페이지"><button type="button" data-prev>이전</button><span data-page></span><button type="button" data-next>다음</button></nav></div></section>`;
+  void mountMapPathfinder(root.querySelector("[data-map-path-inline]"), root.querySelector("[data-path-route]"), params.get("from"));
   const search = root.querySelector("[data-map-search]");
   function syncAddress() {
     const next = new URLSearchParams(location.search);
@@ -57,7 +64,7 @@ export async function render(root) {
     if (street && !streets[street]) list.unshift([street, 0]);
     const total = Object.values(streets).reduce((a, b) => a + Number(b), 0);
     const focused = box.contains(document.activeElement) ? document.activeElement.dataset.mapStreet ?? null : null;
-    box.innerHTML = `<div class="catalog-filter-row" role="group" aria-label="지역"><button type="button" class="catalog-filter-chip${street ? "" : " is-on"}" data-map-street="" aria-pressed="${!street}">모든 지역<small>${formatCount(total)}</small></button>${list.map(([name, n]) => `<button type="button" class="catalog-filter-chip${street === name ? " is-on" : ""}" data-map-street="${escapeHtml(name)}" aria-pressed="${street === name}">${escapeHtml(name)}<small>${formatCount(n)}</small></button>`).join("")}</div>`;
+    box.innerHTML = `<div class="catalog-filter-row" role="group" aria-label="지역"><button type="button" class="catalog-filter-chip${street ? "" : " is-on"}" data-map-street="" aria-pressed="${!street}">모든 지역<small>${formatCount(total)}</small></button>${list.map(([name, n]) => `<button type="button" class="catalog-filter-chip${street === name ? " is-on" : ""}" data-map-street="${escapeHtml(name)}" aria-pressed="${street === name}">${mapRegionIcon(name)}${escapeHtml(name)}<small>${formatCount(n)}</small></button>`).join("")}</div>`;
     if (focused != null) box.querySelector(`[data-map-street="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
     const row = box.querySelector(".catalog-filter-row"), on = row.querySelector(".is-on");
     if (on && row.scrollWidth > row.clientWidth && (on.offsetLeft < row.scrollLeft || on.offsetLeft + on.offsetWidth > row.scrollLeft + row.clientWidth)) row.scrollLeft = on.offsetLeft - 16;
@@ -72,14 +79,14 @@ export async function render(root) {
     if (result.error) { list.innerHTML = `<p class="empty">${text(catalogError(result.error))}</p>`; return; }
     streets = result.data?.streets ?? null;
     paintStreets();
-    const rows = result.data?.rows ?? [], total = result.data?.total ?? 0;
+    const rows = [...(result.data?.rows ?? [])].sort((a,b)=>compareExactMaps(a,b,search.value)), total = result.data?.total ?? 0;
     root.querySelector("[data-map-count]").textContent = `${formatCount(total)}곳 중 ${rows.length}곳`;
     root.querySelector("[data-page]").textContent = `${page + 1} / ${Math.max(1, Math.ceil(total / 24))}`;
     root.querySelector("[data-prev]").disabled = page === 0;
     root.querySelector("[data-next]").disabled = (page + 1) * 24 >= total;
     list.innerHTML = rows.length ? rows.map((map, index) => {
       const more = Math.max(0, (map.monster_count ?? 0) - (map.monsters?.length ?? 0));
-      return `<a class="map-card ym-glass" href="${mapHref(map)}" style="--i:${Math.min(index, 16)}"><div class="map-card-art">${mapImage(map.source_id, 160, map.image_v)}</div><div class="map-card-copy"><span class="map-card-street">${text(map.street_name)}</span><h2 title="${escapeHtml(map.name)}">${escapeHtml(map.name)}</h2><p class="map-card-meta"><span class="catalog-item-lv">${escapeHtml(levelRange(map))}</span><small>몬스터 ${formatCount(map.monster_count ?? 0)}종</small></p><span class="map-card-faces">${(map.monsters ?? []).map(m => `<span class="map-face" title="${escapeHtml(m.name)}">${catalogMonsterImage(m, 32) || `<b>${escapeHtml([...m.name][0] ?? "?")}</b>`}</span>`).join("")}${more ? `<span class="map-face is-more">+${formatCount(more)}</span>` : ""}</span></div></a>`;
+      return `<a class="map-card ym-glass" href="${mapHref(map)}" style="--i:${Math.min(index, 16)}"><div class="map-card-art">${mapImage(map.source_id, 160, map.image_v)}</div><div class="map-card-copy"><span class="map-card-street">${mapRegionIcon(map.street_name, map.source_id)}${text(map.street_name)}</span><h2 title="${escapeHtml(map.name)}">${escapeHtml(map.name)}</h2><p class="map-card-meta"><span class="catalog-item-lv">${escapeHtml(levelRange(map))}</span><small>몬스터 ${formatCount(map.monster_count ?? 0)}종</small></p><span class="map-card-faces">${(map.monsters ?? []).map(m => `<span class="map-face" title="${escapeHtml(m.name)}">${catalogMonsterImage(m, 32) || `<b>${escapeHtml([...m.name][0] ?? "?")}</b>`}</span>`).join("")}${more ? `<span class="map-face is-more">+${formatCount(more)}</span>` : ""}</span></div></a>`;
     }).join("") : `<p class="empty">검색 결과가 없습니다.</p>`;
   }
   search.addEventListener("input", () => { clearTimeout(timer); ++loadId; page = 0; timer = setTimeout(() => { if (root.isConnected) { syncAddress(); void load(); } }, 300); });
@@ -106,7 +113,7 @@ async function renderDetail(root, slug, { result = null, arrival = "", push = fa
   root.querySelector("[data-map-detail]").replaceWith(fresh);
   const slot = fresh;
   const actions = root.querySelector(".catalog-detail-actions");
-  actions.querySelectorAll("button").forEach(b => b.remove());
+  actions.querySelectorAll("button, [data-map-path]").forEach(b => b.remove());
   if (result.error || !result.data?.map) { slot.innerHTML = `<p class="empty">${result.error ? text(catalogError(result.error)) : `맵 번호 ${escapeHtml(slug)}을(를) 찾을 수 없습니다. 목록에서 다시 찾아 주세요.`}</p>`; return; }
   const { map, monsters = [], portals = [], spawns = [], minimap = null, render: art = null } = result.data;
   syncDetailAddress(root, map, push);
@@ -114,8 +121,8 @@ async function renderDetail(root, slug, { result = null, arrival = "", push = fa
   const sourceBadge = map.name_source === "gms" ? `<span class="ym-badge map-name-badge is-en" title="한국어 이름을 찾지 못해 영어 이름을 보여요">영어 이름</span>` : map.name_source === "operator" ? `<span class="ym-badge map-name-badge" title="관리자가 고친 이름">고친 이름</span>` : "";
   const levels = monsters.map(m => m.level).filter(v => v != null);
   const range = monsters.length ? levelRange({ min_level: levels.length ? Math.min(...levels) : null, max_level: levels.length ? Math.max(...levels) : null }) : "몬스터 없음";
-  slot.innerHTML = `<header class="map-hero ym-glass${arrival ? " is-arriving" : ""}"><div class="map-hero-copy"><span class="map-card-street">${text(map.street_name)}</span><h1>${escapeHtml(map.name)} ${sourceBadge}</h1>${english ? `<p class="hint" lang="en">${escapeHtml(english)}</p>` : ""}<div class="map-hero-stats"><div><span>맵 번호</span><strong>${escapeHtml(String(map.source_id))}</strong></div><div><span>몬스터</span><strong>${formatCount(monsters.length)}종</strong></div><div><span>레벨</span><strong>${escapeHtml(range)}</strong></div><div><span>이동 포탈</span><strong>${formatCount(portals.length)}곳</strong></div></div></div>${mapStage(map, art, minimap, portals, spawns, monsters)}</header>${portalList(portals)}<section class="catalog-detail-panel ym-glass map-monsters"><h2>이 맵에 나오는 몬스터</h2>${monsters.length ? `<div class="map-monster-grid">${monsters.map((m, i) => `<a class="map-monster${isChaosMonster(m.name) ? " is-chaos" : ""}" href="${monsterHref(m)}" data-monster-card="${escapeHtml(m.id)}" style="--i:${Math.min(i, 16)}"><span class="map-monster-art">${catalogMonsterImage(m, 64) || `<b>${escapeHtml([...m.name][0] ?? "?")}</b>`}</span><span class="map-monster-copy"><span class="map-monster-name">${isChaosMonster(m.name) ? chaosBadge : ""}<b>${escapeHtml(m.name)}</b></span><small>${m.max_count ? `<em class="map-monster-count">최대 ${escapeHtml(formatCount(m.max_count))}마리</em>` : ""}${m.level == null ? "레벨 미제공" : `Lv.${escapeHtml(formatCount(m.level))}`} · HP ${m.hp == null ? "미제공" : escapeHtml(formatCount(m.hp))} · EXP ${m.exp == null ? "미제공" : escapeHtml(formatCount(m.exp))}</small></span></a>`).join("")}</div>` : `<p class="hint">이 맵에 나오는 도감 몬스터가 없습니다.</p>`}<p class="hint">맵·포탈·몬스터 위치는 공개 게임 데이터 기준이에요. 메이플랜드와 다를 수 있어요.</p></section>`;
-  actions.insertAdjacentHTML("beforeend", `<button type="button" class="catalog-pill-button" data-map-refresh>새로 확인</button>`);
+  slot.innerHTML = `<header class="map-hero ym-glass${arrival ? " is-arriving" : ""}"><div class="map-hero-copy"><span class="map-card-street">${mapRegionIcon(map.street_name, map.source_id)}${text(map.street_name)}</span><h1>${escapeHtml(map.name)} ${sourceBadge}</h1>${english ? `<p class="hint" lang="en">${escapeHtml(english)}</p>` : ""}<div class="map-hero-stats"><div><span>맵 번호</span><strong>${escapeHtml(String(map.source_id))}</strong></div><div><span>몬스터</span><strong>${formatCount(monsters.length)}종</strong></div><div><span>레벨</span><strong>${escapeHtml(range)}</strong></div><div><span>이동 포탈</span><strong>${formatCount(portals.length)}곳</strong></div></div></div>${mapStage(map, art, minimap, portals, spawns, monsters)}</header>${portalList(portals)}<section class="catalog-detail-panel ym-glass map-monsters"><h2>이 맵에 나오는 몬스터</h2>${monsters.length ? `<div class="map-monster-grid">${monsters.map((m, i) => `<a class="map-monster${isChaosMonster(m.name) ? " is-chaos" : ""}" href="${monsterHref(m)}" data-monster-card="${escapeHtml(m.id)}" style="--i:${Math.min(i, 16)}"><span class="map-monster-art">${catalogMonsterImage(m, 64) || `<b>${escapeHtml([...m.name][0] ?? "?")}</b>`}</span><span class="map-monster-copy"><span class="map-monster-name">${isChaosMonster(m.name) ? chaosBadge : ""}<b>${escapeHtml(m.name)}</b></span><small>${m.max_count ? `<em class="map-monster-count">최대 ${escapeHtml(formatCount(m.max_count))}마리</em>` : ""}${m.level == null ? "레벨 미제공" : `Lv.${escapeHtml(formatCount(m.level))}`} · HP ${m.hp == null ? "미제공" : escapeHtml(formatCount(m.hp))} · EXP ${m.exp == null ? "미제공" : escapeHtml(formatCount(m.exp))}</small></span></a>`).join("")}</div>` : `<p class="hint">이 맵에 나오는 도감 몬스터가 없습니다.</p>`}<p class="hint">맵·포탈·몬스터 위치는 공개 게임 데이터 기준이에요. 메이플랜드와 다를 수 있어요.</p></section>`;
+  actions.insertAdjacentHTML("beforeend", `<a class="catalog-pill-button" data-map-path href="/maps/?from=${encodeURIComponent(String(map.source_id))}">여기서 길찾기 ↗</a><button type="button" class="catalog-pill-button" data-map-refresh>새로 확인</button>`);
   actions.querySelector("[data-map-refresh]").addEventListener("click", () => { clearCatalogCache(); void renderDetail(root, String(map.source_id)); });
   const fallbackStage = art?.w > 0 && minimap?.w > 0 && minimap?.h > 0
     ? mapStage(map, null, minimap, portals, spawns, monsters) : "";
@@ -130,10 +137,9 @@ async function renderDetail(root, slug, { result = null, arrival = "", push = fa
 }
 
 // 그림 좌표 비율(sql/076): 전체 그림은 (게임 좌표 - 기준점) / 크기, 미니맵은 (게임 좌표 + 중심) / 크기.
-const clamp = v => Math.min(100, Math.max(0, v * 100));
 const frameOf = (art, minimap) => art?.w > 0 && art?.h > 0 ? { w: art.w, h: art.h, dx: -art.ox, dy: -art.oy }
   : minimap?.w > 0 && minimap?.h > 0 ? { w: minimap.w, h: minimap.h, dx: minimap.cx, dy: minimap.cy } : null;
-const at = (frame, x, y) => ({ left: clamp((x + frame.dx) / frame.w), top: clamp((y + frame.dy) / frame.h) });
+const at = (frame, x, y) => mapPoint({ x: -frame.dx, y: -frame.dy, w: frame.w, h: frame.h }, x, y);
 const portalLabel = p => `${p.to_name ?? `맵 ${p.to}`}${p.to_street ? ` · ${p.to_street}` : ""}${p.c ? " · 진행 조건 포탈" : ""}`;
 
 // 맵 그림 위에 포탈(누르면 이동)과 몬스터 그림(나오는 위치)을 올린다.
@@ -148,17 +154,20 @@ function mapStage(map, art, minimap, portals, spawns, monsters) {
   const mobs = spawns.map((s, i) => {
     const m = byId.get(s.monster_id);
     if (!m) return "";
-    const pos = at(frame, Number(s.x), Number(s.y));
+    const pos = at(frame, s.x, s.y);
+    if (!pos) return "";
     return `<a class="map-spawn" href="${monsterHref(m)}" style="left:${pos.left}%;top:${pos.top}%;--i:${i % 24}" title="${escapeHtml(m.name)}" aria-label="${escapeHtml(m.name)} 나오는 자리" data-spawn-monster="${escapeHtml(m.id)}">${catalogMonsterImage(m, 40) || `<b>${escapeHtml([...m.name][0] ?? "?")}</b>`}</a>`;
   }).join("");
+  let unplaced = 0;
   const doors = portals.map((p, i) => {
-    if (p.u) return ""; // 검증되지 않았거나 그림 밖인 위치를 가장자리에 임의로 붙이지 않는다.
-    const pos = at(frame, Number(p.x), Number(p.y));
+    if (p.u) { unplaced++; return ""; } // 검증되지 않았거나 그림 밖인 위치를 가장자리에 임의로 붙이지 않는다.
+    const pos = at(frame, p.x, p.y);
+    if (!pos) { unplaced++; return ""; }
     const hidden = isHiddenPortal(p);
     const kind = hidden ? "hidden" : "normal", artFrame = portalFrame(kind);
     return `<button type="button" class="map-portal${hidden ? " is-hidden" : ""}" style="left:${pos.left}%;top:${pos.top}%" data-portal="${i}" data-portal-art="${kind}" data-portal-name="${escapeHtml(p.n)}" aria-label="${escapeHtml(portalLabel(p))}(으)로 이동${hidden ? " (숨은 포탈)" : ""}"><i aria-hidden="true"><img src="${escapeHtml(artFrame.src)}" alt="" width="${artFrame.w}" height="${artFrame.h}" decoding="async" /></i><span class="map-portal-tip">${hidden ? "숨은 포탈 · " : ""}→ ${escapeHtml(portalLabel(p))}</span></button>`;
   }).join("");
-  return `<div class="map-stage-wrap" data-stage-wrap><div class="map-stage${full ? " is-full" : ""}" data-stage data-frame-width="${escapeHtml(String(frame.w))}" style="--ratio:${ratio}">${picture}<div class="map-stage-layer">${mobs}${doors}</div></div></div>`;
+  return `<div class="map-stage-wrap" data-stage-wrap><div class="map-stage${full ? " is-full" : ""}" data-stage data-frame-width="${escapeHtml(String(frame.w))}" style="--ratio:${ratio}">${picture}<div class="map-stage-layer">${mobs}${doors}</div></div></div>${unplaced ? `<p class="hint" data-map-position-note>위치가 확인되지 않은 포탈 ${formatCount(unplaced)}개는 아래 이동 버튼으로 이용해 주세요.</p>` : ""}`;
 }
 
 function portalList(portals) {
@@ -300,8 +309,13 @@ function mountStage(root, slot, portals, arrival, fallbackStage = "") {
   addEventListener("resize", onResize);
   // 포탈로 넘어왔으면 도착 포탈(이름이 같은 것, 없으면 가운데)에서 빛이 퍼진다.
   const door = arrival ? slot.querySelector(`.map-stage [data-portal-name="${CSS.escape(arrival)}"]`) : null;
-  if (door) { door.classList.add("is-arrival"); centerOn(slot, door, false); }
-  else if (arrival) slot.querySelector(".map-stage")?.classList.add("is-arrival-center");
+  if (door) {
+    door.classList.add("is-arrival");
+    const marker=portalMarkerHtml({x:parseFloat(door.style.left),y:parseFloat(door.style.top)},'entry');
+    door.closest('.map-stage-layer')?.insertAdjacentHTML('beforeend',marker);
+    centerOn(slot, door, false);
+  }
+  // 이름에 해당하는 포탈이 없으면 임의의 가운데 도착 효과를 만들지 않는다.
   slot.addEventListener("click", event => {
     const button = event.target.closest("[data-portal]");
     if (!button || !slot.contains(button)) return;

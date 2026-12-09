@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
@@ -36,6 +37,8 @@ jobs:
 
   deploy:
     needs: check
+    env:
+      PAGES_ARTIFACT: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -95,8 +98,30 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
+          name: ${{ env.PAGES_ARTIFACT }}
           path: _site
+
+      # 업로드 직후 조회 지연과 재실행 때 같은 이름의 파일 중복을 피한다.
+      - name: 배포 파일 조회 확인
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in {1..12}; do
+            count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$PAGES_ARTIFACT" --jq '[.artifacts[] | select(.expired == false)] | length')
+            if [ "$count" = 1 ]; then
+              exit 0
+            fi
+            if [ "$count" -gt 1 ]; then
+              echo "같은 이름의 배포 파일이 여러 개입니다."
+              exit 1
+            fi
+            sleep 5
+          done
+          echo "업로드한 배포 파일이 아직 조회되지 않습니다."
+          exit 1
 
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ env.PAGES_ARTIFACT }}

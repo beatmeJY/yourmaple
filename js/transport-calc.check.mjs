@@ -28,3 +28,8 @@ assert.equal(transportCountdown(at(10), at(9, 59) + 1), "0:01");
 assert.equal(transportCountdown(at(10), at(10)), "0:00");
 assert.equal(transportState(Date.parse("2026-10-21T03:09:00Z")).ship.phase, "closed");
 console.log("교통 시간표: 60분 전체·초 경계·마감·정각/자정 전환·한국 시각 검증 통과");
+
+for (const [minute,phase,departure] of [[9,'waiting',15],[10,'boarding',15],[13,'boarding',15],[14,'closed',15],[15,'waiting',30],[59,'closed',60]]) {
+ const time=Date.UTC(2026,11,7,0,minute);const ship=transportState(time,15).ship;assert.equal(ship.phase,phase);assert.equal(ship.departsAt,Date.UTC(2026,11,7,0,departure));
+}
+assert.throws(()=>transportState(0,12),RangeError);
