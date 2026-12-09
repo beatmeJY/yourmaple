@@ -1,6 +1,7 @@
 // 퀘스트 정보(2026-11-23 사용자 요청, sql/077): 수집한 퀘스트 목록·상세. 완료 조건·보상의 아이템·몬스터는 우리 도감과,
 // 시작·완료 맵은 맵 정보와, 선행·다음 퀘스트는 서로 잇는다. 이름·레벨·보상 수치가 틀리면 관리자가 "퀘스트 수정"으로 고친다.
 // 예전 개인 퀘스트 기록 화면(js/pages/quests.js)은 "my-quests"(숨김)로 남겨 두었다.
+import { openQuickStart } from "../quick-start.js";
 import { canReviewCatalog } from "../catalog-review.js";
 import { catalogError } from "../catalog.js";
 import { catalogRpc, clearCatalogCache } from "../catalog-api.js";
@@ -82,14 +83,30 @@ const busyQuest = (busy, sid) => [...busy].some(k => k.endsWith(`:${sid}`));
 // 이 퀘스트를 받을 수 있는 내 캐릭터(레벨이 최소~최대 안, 직업이 맞음). 레벨을 모르면 뺀다.
 const eligible = (q, list) => list.filter(c => c.level != null && (q.min_level == null || c.level >= q.min_level) && (q.max_level == null || c.level <= q.max_level) && questForJob(q, c.questIds));
 // 줄 오른쪽 캐릭터 칩: 누르면 그 캐릭터의 깬 체크를 켜고 끈다(2026-12-07 사용자 요청).
+// 2026-12-09 사용자 결정: 레벨 높은 순, 깬 캐릭터는 숨김, 8칸이 넘으면 7개 + 더보기(펼치면 나머지·깬 캐릭터도 보여 취소 가능).
+const CHIP_SHOW = 7;
+const openChips = new Set();   // 더보기로 펼친 퀘스트 번호
+const recentDone = new Set();  // 이 화면에서 방금 체크한 "캐릭터id:퀘스트번호"(다시 그려도 그 자리에 남겨 바로 취소할 수 있게)
 function charChips(q, ctx) {
-  const list = eligible(q, ctx.characters);
-  const sid = String(q.source_id);
-  const chips = list.map(c => {
-    const done = ctx.sets.get(c.id)?.has(Number(q.source_id)) ?? false;
-    return `<button type="button" class="qc-cchip${done ? " is-done" : ""}" data-quest-check="${escapeHtml(sid)}" data-char="${escapeHtml(c.id)}" aria-pressed="${done}" aria-label="${escapeHtml(c.name)} ${escapeHtml(q.name)} ${done ? "깬 것 취소" : "깼어요"}" style="${jobStyle(jobRecord(c))}"${ctx.busy.has(`${c.id}:${sid}`) ? ` aria-busy="true"` : ""}><span class="qc-cchip-face">${charFace(c)}</span><span class="qc-cchip-name">${escapeHtml(c.name)}</span><span class="qc-cchip-box" aria-hidden="true">${CHECK_SVG}</span></button>`;
-  }).join("");
-  return `<div class="qc-cchips">${chips || `<span class="qc-cchips-none">받을 수 있는 캐릭터가 없어요</span>`}</div>`;
+  if (ctx.empty) return `<div class="qc-cchips"><button type="button" class="qc-add-char" data-quest-quickstart aria-label="캐릭터 만들기" title="캐릭터 만들기"><i aria-hidden="true"></i></button></div>`;
+  const sid = String(q.source_id), num = Number(q.source_id);
+  const list = eligible(q, ctx.characters).sort((a, b) => (b.level ?? 0) - (a.level ?? 0) || String(a.name).localeCompare(String(b.name), "ko"));
+  if (!list.length) return `<div class="qc-cchips"><span class="qc-cchips-none">받을 캐릭터 없음</span></div>`;
+  const isDone = c => ctx.sets.get(c.id)?.has(num) ?? false;
+  const shownList = list.filter(c => !isDone(c) || recentDone.has(`${c.id}:${sid}`));
+  const past = list.filter(c => isDone(c) && !recentDone.has(`${c.id}:${sid}`));
+  const cut = shownList.length > CHIP_SHOW + 1 ? CHIP_SHOW : shownList.length;
+  const chip = (c, extra) => {
+    const done = isDone(c);
+    return `<button type="button" class="qc-cchip${done ? " is-done" : ""}${extra ? " is-extra" : ""}" data-quest-check="${escapeHtml(sid)}" data-char="${escapeHtml(c.id)}" aria-pressed="${done}" aria-label="${escapeHtml(c.name)} ${escapeHtml(q.name)} ${done ? "깬 것 취소" : "깼어요"}" title="${escapeHtml(c.name)}${c.level != null ? ` · Lv.${escapeHtml(formatCount(c.level))}` : ""}" style="${jobStyle(jobRecord(c))}"${ctx.busy.has(`${c.id}:${sid}`) ? ` aria-busy="true"` : ""}><span class="qc-cchip-face">${charFace(c)}</span><span class="qc-cchip-name">${escapeHtml(c.name)}</span><span class="qc-cchip-box" aria-hidden="true">${CHECK_SVG}</span></button>`;
+  };
+  const hidden = shownList.length - cut;
+  const open = openChips.has(sid);
+  const more = hidden || past.length
+    ? `<button type="button" class="qc-cchip-more" data-chip-more="${escapeHtml(sid)}" aria-expanded="${open}" title="${open ? "접기" : `${hidden ? `캐릭터 ${hidden}명 더` : ""}${hidden && past.length ? " · " : ""}${past.length ? `깬 캐릭터 ${past.length}명` : ""}`}">${open ? "접기" : hidden ? `+${formatCount(hidden)}` : `깬 ${formatCount(past.length)}`}</button>`
+    : "";
+  const none = !shownList.length ? `<span class="qc-cchips-none">모두 깼어요</span>` : "";
+  return `<div class="qc-cchips${open ? " is-open" : ""}" data-chips="${escapeHtml(sid)}">${none}${shownList.map((c, i) => chip(c, i >= cut)).join("")}${past.map(c => chip(c, true)).join("")}${more}</div>`;
 }
 const charJob = c => { const job = jobRecord(c); return `<span class="qc-who-job" style="${jobStyle(job)}">${escapeHtml(jobDisplayName(job) || c.job || "직업 미정")}</span>`; };
 
@@ -128,7 +145,8 @@ export async function render(root) {
   const checkable = () => !!character && boardReady === true;
   const byJob = () => checkable() && jobReady === true && job.known;
   // 캐릭터 칩에 넘기는 것(로그인·090 이후에만).
-  const chipCtx = () => doneSets && boardReady === true && characters.length ? { characters, sets: doneSets, busy } : null;
+  // 캐릭터가 하나도 없으면 줄마다 점선 + 동그라미(누르면 계정·캐릭터 만들기, 2026-12-09 사용자 요청).
+  const chipCtx = () => !isLoggedIn() || boardReady !== true ? null : !characters.length ? { characters, sets: new Map(), busy, empty: true } : doneSets ? { characters, sets: doneSets, busy } : null;
   function syncAddress() {
     const next = new URLSearchParams(location.search);
     const q = search.value.trim(), lv = level();
@@ -154,7 +172,7 @@ export async function render(root) {
       return;
     }
     if (!character) {
-      box.innerHTML = `<div class="qc-who-bar ym-glass is-empty"><span class="qc-who-face is-guest">?</span><span class="qc-who-copy"><b>캐릭터를 만들면 깬 퀘스트를 체크할 수 있어요</b><small>캐릭터마다 따로 기록돼요.</small></span><a class="catalog-pill-button" href="/characters/">캐릭터 관리</a></div>`;
+      box.innerHTML = `<div class="qc-who-bar ym-glass is-empty"><button type="button" class="qc-add-char is-big" data-quest-quickstart aria-label="계정·캐릭터 만들기" title="계정·캐릭터 만들기"><i aria-hidden="true"></i></button><span class="qc-who-copy"><b>캐릭터를 만들면 깬 퀘스트를 체크할 수 있어요</b><small>+ 를 눌러 계정과 캐릭터를 한 번에 만들어 보세요.</small></span><a class="catalog-pill-button" href="/characters/">캐릭터 관리</a></div>`;
       return;
     }
     // 직업을 알면 그 직업이 깰 수 있는 퀘스트 전체(검색어·레벨과 상관없이) 중 깬 수, 모르면 지금 조건의 퀘스트 중 깬 수.
@@ -226,6 +244,7 @@ export async function render(root) {
   async function load() {
     const request = ++loadId;
     chains.clear();
+    recentDone.clear();
     const list = root.querySelector("[data-quest-list]");
     list.innerHTML = `<p class="empty">퀘스트를 찾는 중입니다.</p>`;
     root.querySelectorAll(".catalog-pager button").forEach(b => b.disabled = true);
@@ -337,6 +356,7 @@ export async function render(root) {
     const setOf = () => doneSets ? doneSets.get(who.id) ?? doneSets.set(who.id, new Set()).get(who.id) : null;
     const target = member ?? q;
     const done = mainWho ? !target.done : !setOf()?.has(sid);
+    if (done) recentDone.add(key);
     const paintChips = value => root.querySelectorAll(`.qc-cchip[data-quest-check="${sid}"][data-char="${who.id}"]`).forEach(chip => { chip.classList.toggle("is-done", value); chip.classList.toggle("just-done", value); chip.setAttribute("aria-pressed", String(value)); });
     const apply = (value, pop) => {
       if (value) setOf()?.add(sid); else setOf()?.delete(sid);
@@ -406,6 +426,21 @@ export async function render(root) {
   root.addEventListener("click", event => {
     const check = event.target.closest("[data-quest-check]");
     if (check) { event.preventDefault(); void toggle(check); return; }
+    if (event.target.closest("[data-quest-quickstart]")) { event.preventDefault(); sfx("tick"); void openQuickStart({ onDone: () => void refreshCharacters() }); return; }
+    const chipMore = event.target.closest("[data-chip-more]");
+    if (chipMore) {
+      const sid = chipMore.dataset.chipMore, open = !openChips.has(sid);
+      if (open) openChips.add(sid); else openChips.delete(sid);
+      sfx("tick");
+      root.querySelectorAll(`.qc-cchips[data-chips="${sid}"]`).forEach(box => {
+        box.classList.toggle("is-open", open);
+        const btn = box.querySelector("[data-chip-more]");
+        btn.setAttribute("aria-expanded", String(open));
+        btn.dataset.label ??= btn.textContent; btn.dataset.tip ??= btn.title;
+        btn.textContent = open ? "접기" : btn.dataset.label; btn.title = open ? "접기" : btn.dataset.tip;
+      });
+      return;
+    }
     const chainHead = event.target.closest("[data-chain-toggle]");
     if (chainHead) { toggleChain(Number(chainHead.closest("[data-chain]").dataset.chain)); return; }
     const chainRetry = event.target.closest("[data-chain-retry]");
@@ -427,7 +462,7 @@ export async function render(root) {
   });
 
   paintWho();
-  if (isLoggedIn()) {
+  async function refreshCharacters(reloadList = true) {
     const loaded = await loadCharacters();
     if (!root.isConnected) return;
     characters = loaded.list;
@@ -437,7 +472,9 @@ export async function render(root) {
     const saved = readStore(localStorage, PICK_KEY);
     character = characters.find(c => c.id === saved) ?? characters[0] ?? null;
     paintWho();
+    if (reloadList) { clearTimeout(timer); page = 0; await load(); }
   }
+  if (isLoggedIn()) await refreshCharacters(false);
   await load();
 }
 
@@ -445,15 +482,20 @@ function questCard(q, index, checkable = false, chips = null) {
   const jobs = questJobText(q.jobs, 3);
   const more = Math.max(0, (q.reward_count ?? 0) - (q.rewards?.length ?? 0));
   const pills = [q.reward_exp ? `<span class="qc-pill is-exp">EXP ${escapeHtml(formatCount(q.reward_exp))}</span>` : "", q.reward_meso ? `<span class="qc-pill is-meso">${escapeHtml(formatCount(q.reward_meso))} 메소</span>` : ""].join("");
-  const items = (q.rewards ?? []).map(x => `<span class="qc-face" title="${escapeHtml(x.n ?? "")}${x.c > 1 ? ` ×${x.c}` : ""}">${apiImage("item", x.i, x.v, "qc-entry-image", 28) || initial(x.n)}</span>`).join("");
+  // 보상 아이템은 3개까지 그림, 넘치면 "…"(마우스를 올리면 나머지 이름). 2026-12-09 사용자 요청.
+  const rewardName = x => `${x.n ?? "아이템"}${x.c > 1 ? ` ×${x.c}` : ""}`;
+  const shownItems = (q.rewards ?? []).slice(0, 3), restItems = (q.rewards ?? []).slice(3);
+  const restTip = [...restItems.map(rewardName), more ? `외 ${formatCount(more)}개` : ""].filter(Boolean).join(", ");
+  const items = shownItems.map(x => `<span class="qc-face" title="${escapeHtml(rewardName(x))}">${apiImage("item", x.i, x.v, "qc-entry-image", 28) || initial(x.n)}</span>`).join("")
+    + (restTip ? `<span class="qc-face is-more" title="${escapeHtml(restTip)}" aria-label="보상 더: ${escapeHtml(restTip)}">…</span>` : "");
   const done = checkable && q.done;
   return `<div class="qc-cell${checkable && !chips ? " has-check" : ""}${chips ? " has-chips" : ""}${done ? " is-done" : ""}${q.ok === false ? " is-other-job" : ""}" style="--i:${Math.min(index, 16)}"><a class="qc-card ym-glass" href="${questHref(q)}">
     <span class="qc-card-top"><span class="qc-lv">${escapeHtml(levelText(q))}</span><span class="qc-region">${escapeHtml(q.region ?? "지역 없음")}</span>${q.chain ? `<span class="qc-chain-mark" title="이어지는 퀘스트가 있어요" aria-label="연속 퀘스트">연속</span>` : ""}${q.ok === false ? `<span class="qc-other-job" title="고른 캐릭터의 직업으로는 깰 수 없어요">다른 직업</span>` : ""}</span>
-    <h2 title="${escapeHtml(q.name)}">${escapeHtml(q.name)}</h2>
-    <span class="qc-card-npc">${q.start_npc ? `<span class="qc-npc-face">${npcImage(q.start_npc, 32) || initial(q.start_npc.n)}</span><span>${escapeHtml(q.start_npc.n ?? "NPC")}</span>` : `<span class="hint">시작 NPC 미제공</span>`}</span>
-    ${jobs ? `<span class="qc-card-jobs">${escapeHtml(jobs)} 전용</span>` : ""}
-    <span class="qc-card-foot"><span class="qc-card-pills">${pills || `<span class="qc-pill">보상 수치 미제공</span>`}</span>${items || more ? `<span class="qc-card-faces">${items}${more ? `<span class="qc-face is-more">+${formatCount(more)}</span>` : ""}</span>` : ""}</span>
-    ${q.condition_count ? `<span class="qc-card-goal">모을 것·잡을 것 ${formatCount(q.condition_count)}가지</span>` : ""}
+    <h2 title="${escapeHtml(q.name)}">${escapeHtml(q.name)}</h2><span class="qc-card-break" aria-hidden="true"></span>
+    <span class="qc-card-npc"${q.start_npc ? ` title="시작 NPC ${escapeHtml(q.start_npc.n ?? "")}"` : ""}>${q.start_npc ? `<span class="qc-npc-face">${npcImage(q.start_npc, 32) || initial(q.start_npc.n)}</span><span>${escapeHtml(q.start_npc.n ?? "NPC")}</span>` : `<span class="hint">NPC 미제공</span>`}</span>
+    ${jobs ? `<span class="qc-card-jobs" title="${escapeHtml(jobs)} 전용">${escapeHtml(jobs)} 전용</span>` : ""}
+    <span class="qc-card-foot"><span class="qc-card-pills">${pills || `<span class="qc-pill">보상 수치 미제공</span>`}</span>${items ? `<span class="qc-card-faces">${items}</span>` : ""}</span>
+    ${q.condition_count ? `<span class="qc-card-goal" title="모을 것·잡을 것 ${formatCount(q.condition_count)}가지">조건 ${formatCount(q.condition_count)}</span>` : ""}
   </a>${chips ? charChips(q, chips) : checkable ? checkButton(q, done) : ""}</div>`;
 }
 
