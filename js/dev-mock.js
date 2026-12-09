@@ -8,7 +8,7 @@ import { compareExactMaps } from "./map-search.js";
 import { ZONES } from "./monster-park-calc.js";
 import { nameMatchRank, normalizeSearch } from "./search-match.js";
 import { itemFilterMatch, itemKindKey, itemPart } from "./equipment-groups.js";
-import { questForJob, questJobIds } from "./quest-job-filter.js";
+import { questForJob, questInMapleland, questJobIds } from "./quest-job-filter.js";
 const DB_KEY = "ym-mock-db";
 const AUTH_KEY = "ym-mock-auth"; // "in" | "out"
 const USER = {
@@ -726,11 +726,11 @@ const RPCS = {
   },
   // sql/090·091 흉내: 연속 퀘스트는 첫 퀘스트 기준 한 장, 지역 여러 개·고른 캐릭터의 완료 여부.
   // sql/093 흉내: 본인 캐릭터 직업으로 깰 수 있는 퀘스트(ok)·내 직업만 거르기·직업 기준 개수.
-  catalog_quest_board({p_query="",p_regions=null,p_level=null,p_page=0,p_character_id=null,p_status="all",p_my_job=true}={}) {
+  catalog_quest_board({p_query="",p_regions=null,p_level=null,p_page=0,p_character_id=null,p_status="all",p_my_job=true,p_mapleland=false}={}) {
     const lv=Number(p_level)>=1?Number(p_level):null, regions=Array.isArray(p_regions)&&p_regions.length?p_regions:null;
     const ids=mockQuestJobIds(p_character_id), filter=p_my_job!==false&&!!ids;
     const done=new Set(rowsOf("character_catalog_quests").filter(r=>p_character_id&&r.character_id===p_character_id).map(r=>Number(r.quest_source_id)));
-    const live=mockQuests().filter(t=>!t.deleted_at), chains=mockQuestChains(live), by=new Map(live.map(t=>[t.source_id,t]));
+    const all=mockQuests().filter(t=>!t.deleted_at), live=p_mapleland?all.filter(questInMapleland):all, chains=mockQuestChains(all), by=new Map(all.map(t=>[t.source_id,t]));
     const groups=new Map();
     for(const t of live){const m=chains.get(t.source_id), key=m?m.root:t.source_id;const g=groups.get(key)??groups.set(key,{key,m,list:[]}).get(key);g.list.push({t,step:m?.step??0,done:done.has(t.source_id),hit:mockQuestHit(t,p_query,lv),ok:questForJob(t,ids)});}
     const regionOf=g=>by.get(g.m?g.m.first:g.key).region??"";

@@ -41,3 +41,12 @@ export function questForJob(quest, ids) {
 }
 
 export const QUEST_JOB_IDS = Object.keys(BRANCHES);
+
+// "메랜 퀘스트만"(2026-12-10 사용자 요청, sql/114 catalog_quest_in_mapleland 와 같은 규칙).
+// 메이플랜드에 있는 직업: 모험가(0, 100~422, 500~522 중 캐논슈터 501 제외), 시그너스(1000~1599), 배틀메이지(3000, 3200번대).
+// 아란·에반·듀얼블레이드(430번대) 등은 아직 없다. 직업 칸이 있으면 하나라도 있는 직업이면 메랜 퀘스트, 칸이 비었으면 리엔(아란 지역)만 아님.
+const inMaplelandJob = j => j === 0 || (j >= 100 && j <= 422) || (j >= 500 && j <= 522 && j !== 501) || (j >= 1000 && j <= 1599) || j === 3000 || (j >= 3200 && j <= 3299);
+export function questInMapleland(quest) {
+  const jobs = Array.isArray(quest?.jobs) ? quest.jobs.map(Number) : [];
+  return jobs.length ? jobs.some(inMaplelandJob) : (quest?.region ?? "") !== "리엔";
+}

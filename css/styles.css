@@ -19596,3 +19596,9 @@ input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled), input
 .rt-conds.is-dense .rt-cond-art img { max-width: 22px; max-height: 22px; }
 .rt-conds.is-dense .rt-cond-name { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
 .rt-tip:has(.rt-conds.is-dense) { max-width: min(460px, calc(100vw - 16px)); }
+
+/* 퀘스트 "메랜 퀘스트만" 스위치(2026-12-10): 검색 줄 안의 둥근 알약. */
+.qc-tools .qc-ml { --qc-hue: #f6b04a; align-self: end; min-height: 44px; margin-left: 0; padding: 0 14px 0 10px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: rgba(255, 255, 255, .03); white-space: nowrap; }
+.qc-tools .qc-ml.is-on { border-color: color-mix(in srgb, var(--qc-hue) 45%, var(--line)); color: #ffe9c2; }
+.qc-tools .qc-ml.is-on i::after { background: #ffe9c2; }
+.qc-tools .qc-ml[hidden] { display: none; }

@@ -132,6 +132,7 @@ function conditionFaces(q, max = 3) {
 // 캐릭터별 완료 체크(2026-12-07 사용자 요청, sql/090): 화면을 열면 먼저 어떤 캐릭터로 볼지 고른다(이 탭에서 한 번, 다음엔 마지막 캐릭터가 골라져 있음).
 const PICK_KEY = "ym-quest-character";          // localStorage: 마지막으로 고른 캐릭터 id("" = 캐릭터 없이)
 const STATUS = [["all", "전체"], ["todo", "안 깬 퀘스트"], ["done", "깬 퀘스트"]];
+const ML_KEY = "ym-quest-mapleland";            // localStorage: "메랜 퀘스트만" 끔이면 "0"(2026-12-10, 기본 켬, sql/114)
 const MINE_KEY = "ym-quest-mine";               // localStorage: "내 직업만" 끔이면 "0"(2026-12-07, 기본 켬)
 const CHECK_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const readStore = (store, key) => { try { return store.getItem(key); } catch { return null; } };
@@ -206,6 +207,8 @@ export async function render(root) {
   let status = STATUS.some(([key]) => key === params.get("done")) ? params.get("done") : "all";
   let page = 0, loadId = 0, timer, counts = null, doneCounts = {}, jobCounts = {}, jobDoneCounts = {}, areas = null, boardReady = null;
   // 직업 기준(sql/093): jobReady=false 면 093 실행 전, job 은 마지막 응답의 { known, total, done }.
+  // 메랜 퀘스트만(sql/114): mlReady=false 면 114 실행 전이라 버튼을 숨긴다.
+  let ml = readStore(localStorage, ML_KEY) !== "0", mlReady = null;
   let mine = readStore(localStorage, MINE_KEY) !== "0", jobReady = null, job = { known: false, total: null, done: null };
   let characters = [], doneByCharacter = null, doneSets = null, character = null, rows = [];
   // 연속 퀘스트 묶음(sql/091): 펼친 묶음 root, 펼친 묶음의 퀘스트 목록(root → 배열·null=불러오는 중·{error}), 저장 중인 체크.
@@ -216,6 +219,7 @@ export async function render(root) {
     <div class="catalog-tools qc-tools"><label class="field catalog-search"><span>퀘스트 검색</span><input data-quest-search placeholder="퀘스트·NPC·아이템·몬스터 이름 (예: 달팽이, 헬레나)" maxlength="100" value="${escapeHtml(params.get("q") ?? "")}" /></label>
     <label class="field qc-level"><span>내 레벨</span><input data-quest-level type="number" inputmode="numeric" min="1" max="300" placeholder="모든 레벨" value="${escapeHtml(/^\d{1,3}$/.test(params.get("lv") ?? "") ? params.get("lv") : "")}" /></label>
     <button type="button" class="mo-ghost qc-mylevel" data-quest-mylevel hidden></button>
+    <button type="button" class="qc-mine qc-ml${ml ? " is-on" : ""}" data-quest-ml aria-pressed="${ml}" title="아란·에반·듀얼블레이드처럼 메이플랜드에 아직 없는 직업의 퀘스트는 빼고 보기"><i aria-hidden="true"></i>메랜 퀘스트만</button>
     <button type="button" class="mo-ghost" data-quest-refresh>새로 확인</button></div>
     <div class="qc-status" data-quest-status role="group" aria-label="깬 퀘스트 보기" hidden></div>
     <div class="qc-areas" data-quest-areas role="group" aria-label="큰 지역"></div>
@@ -279,6 +283,14 @@ export async function render(root) {
     page = 0; syncAddress(); paintWho(); void load();
   }
 
+  function paintMl() {
+    const button = root.querySelector("[data-quest-ml]");
+    if (!button) return;
+    button.hidden = mlReady === false;
+    button.classList.toggle("is-on", ml);
+    button.setAttribute("aria-pressed", String(ml));
+  }
+
   // 큰 지역 탭 + 그 안의 지역 칩. 캐릭터를 골랐으면 깬 개수와 막대를 함께 보인다.
   function paintAreas() {
     const showDone = checkable(), jobBased = byJob();
@@ -313,6 +325,15 @@ export async function render(root) {
   async function board(regions) {
     const supabase = await getSupabase();
     const args = { p_query: search.value.trim(), p_regions: regions, p_level: level(), p_page: page, p_character_id: character?.id ?? null, p_status: character ? status : "all" };
+    // sql/114 이후: 메랜 퀘스트만. 114 실행 전이면 인자를 빼고 다시 부른다.
+    if (mlReady !== false && jobReady !== false) {
+      const result = await supabase.rpc("catalog_quest_board", { ...args, p_my_job: mine, p_mapleland: ml });
+      if (!(result.error && missingFunction(result.error))) {
+        if (!result.error) { mlReady = true; jobReady = true; }
+        return result;
+      }
+      mlReady = false; paintMl();
+    }
     if (jobReady === false) return supabase.rpc("catalog_quest_board", args);
     // sql/093 이후: 내 직업만 거르기. 093 실행 전이면 인자를 빼고 다시 부른다.
     const result = await supabase.rpc("catalog_quest_board", { ...args, p_my_job: mine });
@@ -544,6 +565,7 @@ export async function render(root) {
     if (chainRetry) { const rid = Number(chainRetry.closest("[data-chain]").dataset.chain); chains.delete(rid); repaintChain(rid); void loadChain(rid); return; }
     if (event.target.closest("[data-quest-login]")) { requireLogin("퀘스트를 캐릭터별로 체크하려면 로그인해 주세요."); return; }
     if (event.target.closest("[data-quest-mylevel]") && character?.level) { levelInput.value = String(character.level); sfx("tick"); clearTimeout(timer); page = 0; syncAddress(); void load(); return; }
+    if (event.target.closest("[data-quest-ml]")) { ml = !ml; try { localStorage.setItem(ML_KEY, ml ? "1" : "0"); } catch { /* 저장 못 해도 이 화면에선 바뀜 */ } paintMl(); chains.clear(); page = 0; sfx("tick"); clearTimeout(timer); void load(); return; }
     if (event.target.closest("[data-quest-mine]")) { mine = !mine; try { localStorage.setItem(MINE_KEY, mine ? "1" : "0"); } catch { /* 저장 못 해도 이 화면에선 바뀜 */ } chains.clear(); page = 0; paintAreas(); sfx("tick"); clearTimeout(timer); void load(); return; }
     const statusPick = event.target.closest("[data-quest-status-pick]");
     if (statusPick) { status = statusPick.dataset.questStatusPick; page = 0; syncAddress(); paintAreas(); sfx("tick"); clearTimeout(timer); void load(); return; }
