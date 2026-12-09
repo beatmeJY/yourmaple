@@ -1,4 +1,5 @@
 import { compareExactMaps } from "../map-search.js";
+import { playerPortals } from "../map-portals.js";
 import { portalMarkerHtml } from "../map-portal-marker.js";
 import { mapPoint } from "../map-coordinates.js";
 import { mapRegionIcon, mountMapRegionIcons } from "../map-region-icon.js";
@@ -116,7 +117,8 @@ async function renderDetail(root, slug, { result = null, arrival = "", push = fa
   const actions = root.querySelector(".catalog-detail-actions");
   actions.querySelectorAll("button, [data-map-path]").forEach(b => b.remove());
   if (result.error || !result.data?.map) { slot.innerHTML = `<p class="empty">${result.error ? text(catalogError(result.error)) : `맵 번호 ${escapeHtml(slug)}을(를) 찾을 수 없습니다. 목록에서 다시 찾아 주세요.`}</p>`; return; }
-  const { map, monsters = [], portals = [], spawns = [], npcs = [], minimap = null, render: art = null } = result.data;
+  const { map, monsters = [], spawns = [], npcs = [], minimap = null, render: art = null } = result.data;
+  const portals = playerPortals(result.data.portals ?? []);
   syncDetailAddress(root, map, push);
   const english = map.name_en && map.name_en !== map.name ? `${map.name_en}${map.street_name_en ? ` · ${map.street_name_en}` : ""}` : "";
   const sourceBadge = map.name_source === "gms" ? `<span class="ym-badge map-name-badge is-en" title="한국어 이름을 찾지 못해 영어 이름을 보여요">영어 이름</span>` : map.name_source === "operator" ? `<span class="ym-badge map-name-badge" title="관리자가 고친 이름">고친 이름</span>` : "";

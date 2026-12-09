@@ -1,4 +1,5 @@
 import { normalizeMapSearch, isExactMapMatch, compareExactMaps } from "./map-search.js";
+import { playerPortals } from "./map-portals.js";
 import { mapRegionIcon } from "./map-region-icon.js";
 import { mountRouteGuide } from "./map-route-view.js";
 import { getSupabase } from "./supabase-client.js";
@@ -19,7 +20,7 @@ export async function loadMapGraph() {
       const result = await client.from("catalog_maps").select("source_id,name,street_name,portals")
         .order("source_id", { ascending: true }).range(offset, offset + 999);
       if (result.error) throw result.error;
-      rows.push(...(result.data ?? []));
+      rows.push(...(result.data ?? []).map(m => ({ ...m, portals: playerPortals(m.portals) })));
       if ((result.data?.length ?? 0) < 1000) break;
     }
     cached = { rows, time: Date.now() }; return rows;

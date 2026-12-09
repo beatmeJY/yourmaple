@@ -1,4 +1,5 @@
 import { portalMarkerHtml } from "./map-portal-marker.js";
+import { playerPortals } from "./map-portals.js";
 import { mapPoint } from "./map-coordinates.js";
 import { mapRegionIcon } from "./map-region-icon.js";
 import { catalogRpc } from './catalog-api.js';
@@ -39,7 +40,7 @@ export async function mountRouteGuide(host,route,start) {
       if(!slot.isConnected)return;
       if(result.error||!result.data?.map){slot.innerHTML=`<p class="hint">${escapeHtml(result.error?catalogError(result.error):'맵 정보를 찾을 수 없어요.')}</p>`;continue;}
       const {render:art,minimap,map}=result.data,planned=route.steps[i]?.portal;
-      const portal=planned&&!planned.travel?(result.data.portals??[]).find(p=>p.n===planned.n&&String(p.to)===String(planned.to))??{...planned,u:'unverified'}:planned;
+      const portal=planned&&!planned.travel?playerPortals(result.data.portals??[]).find(p=>p.n===planned.n&&String(p.to)===String(planned.to))??{...planned,u:'unverified'}:planned;
       let entryPortal = null;
       const previous = route.steps[i-1];
       if (previous?.portal.travel?.kind==='seed') {
