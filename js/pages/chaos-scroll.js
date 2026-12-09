@@ -34,7 +34,7 @@ function rollLabel(success, changeTotal) {
 const HORNTAIL_NECKLACE = "혼테일의 목걸이";
 const FAVORITE_ITEMS = [
   "검은색 허리띠", "부보안관 은뱃지", HORNTAIL_NECKLACE,
-  "얼음결정 페이스페인팅", "슈피겔만의 혼돈 목걸이",
+  "얼음결정 페이스페인팅", "슈피겔만의 혼돈 목걸이", "금이 간 안경",
 ];
 const squash = (text) => String(text ?? "").replace(/\s+/g, "");
 const isHorntailNecklace = (item) => item.subcategory === "Pendant" && squash(item.name) === squash(HORNTAIL_NECKLACE);
@@ -124,7 +124,6 @@ export function render(root) {
           </div>
           <p class="cs-hint">펜던트·벨트·반지·얼굴장식·눈장식·어깨장식 중 업그레이드 가능 횟수가 있는 장비만 찾아져요.</p>
           <div class="cs-picked" data-item-picked hidden></div>
-          <label class="cs-field"><span>아이템 이름 <small>선택</small></span><input data-item-name maxlength="40" autocomplete="off" placeholder="예: 노가다 목장갑" value="${escapeHtml(stored.name ?? "")}" /></label>
           <label class="cs-slots-row"><span>업그레이드 가능 횟수</span><input data-item-slots inputmode="numeric" autocomplete="off" placeholder="0" value="${escapeHtml(stored.slots ?? "")}" /></label>
           <div class="cs-stat-grid">${statInputs}</div>
           <p class="cs-hint">장비를 고르면 도감 기본 옵션으로 바로 바를 수 있어요. 내 아이템과 다르면 고친 뒤 <b>이 옵션으로 다시 시작</b>을 눌러 주세요(작은 숫자는 가능 범위). 비우거나 0인 능력치는 바뀌지 않아요.</p>
@@ -156,7 +155,19 @@ export function render(root) {
               <label>능력치<select data-target-stat>${CHAOS_STATS.map(({ key, label }) => `<option value="${key}"${key === "attack" ? " selected" : ""}>${escapeHtml(label)}</option>`).join("")}</select></label>
               <label>목표 수치 이상<input type="number" min="1" step="1" inputmode="numeric" data-target-value placeholder="예: 10" /></label>
             </div>
-            <label class="cs-target-check"><input type="checkbox" data-target-quick /> 빠른 새 장비 교체</label>
+            <div class="cs-target-check-row">
+              <label class="cs-target-check"><input type="checkbox" data-target-quick /> 빠른 새 장비 교체</label>
+              <!-- 무슨 역할인지 ? 설명 상자(2026-12-09 사용자 요청): 마우스·키보드 초점이면 뜨고, 터치는 눌러서 열고 닫는다 -->
+              <span class="cs-help" data-help>
+                <button type="button" class="cs-help-btn" data-help-toggle aria-expanded="false" aria-controls="cs-quick-help" aria-label="빠른 새 장비 교체 설명">?</button>
+                <span class="cs-help-tip" id="cs-quick-help" role="tooltip">
+                  <strong>가망 없는 장비는 일찍 버려요</strong>
+                  <span>목표까지 반복하는 중에 아래처럼 되면, 남은 횟수를 다 쓰지 않고 바로 새 장비로 바꿔요.</span>
+                  <span class="cs-help-list"><span>첫 장이 실패했을 때</span><span>바른 뒤 목표 능력치가 떨어졌을 때</span></span>
+                  <span class="cs-help-foot">장비는 더 들지만 목표에서 멀어진 장비에 혼줌을 덜 써요. 새 장비로 목표에 닿을 수 없으면 지금 장비를 계속 발라요.</span>
+                </span>
+              </span>
+            </div>
             <button type="button" class="cs-ghost cs-next" data-target-run disabled>목표까지 반복</button>
             <p class="cs-hint" data-target-status role="status"></p>
           </fieldset>
@@ -223,7 +234,8 @@ export function render(root) {
   }
 
   function readSetup() {
-    const name = root.querySelector("[data-item-name]").value.trim();
+    // 이름은 위에서 고른 장비에서 가져온다(직접 적은 옵션이면 이름 없이 "내 아이템").
+    const name = picked?.name ?? "";
     const slotsRaw = root.querySelector("[data-item-slots]").value.trim();
     const slots = Number(slotsRaw.replaceAll(",", ""));
     if (!slotsRaw || !Number.isInteger(slots) || slots < 1 || slots > MAX_SLOTS) return { error: `업그레이드 가능 횟수를 1~${MAX_SLOTS} 사이로 적어 주세요.` };
@@ -315,7 +327,7 @@ export function render(root) {
   function paintTooltip() {
     const graded = paintGrade();
     if (!current) {
-      tooltip.innerHTML = `<p class="cs-empty">왼쪽에서 장비를 고르면 바로 바를 수 있어요. 직접 적었다면 <b>이 옵션으로 다시 시작</b>을 눌러 주세요.</p>`;
+      tooltip.innerHTML = `<p class="cs-empty">장비를 먼저 골라주세요!</p>`;
       return;
     }
     const wins = history.filter((item) => item.success).length;
@@ -593,7 +605,6 @@ export function render(root) {
       return;
     }
     const name = egg ? `${item.name} (알 적용)` : item.name;
-    root.querySelector("[data-item-name]").value = name;
     root.querySelector("[data-item-slots]").value = String(slots);
     const ranges = {};
     const base = {};
@@ -794,7 +805,7 @@ export function render(root) {
     }
     stopAuto();
     archiveCurrent();
-    const fromPicked = Boolean(picked && picked.name === read.value.name);
+    const fromPicked = Boolean(picked);
     // 정옵은 고른 장비의 도감 옵션, 직접 적었거나 예전에 저장된 장비라 없으면 시작 옵션.
     const catalogBase = fromPicked ? picked.base : null;
     const egg = Boolean(catalogBase && picked.egg);
@@ -844,8 +855,26 @@ export function render(root) {
     paintButtons();
   }
 
+  // 좁은 화면에서 ? 설명 상자는 줄 폭에 붙는다. 상자 꼬리가 ? 를 가리키게 줄 안 위치를 알려 준다.
+  function helpArrow(button) {
+    const row = button.closest(".cs-target-check-row");
+    if (row) row.style.setProperty("--help-x", `${button.getBoundingClientRect().left - row.getBoundingClientRect().left + button.offsetWidth / 2}px`);
+  }
+  root.addEventListener("focusin", (event) => {
+    if (event.target.matches?.("[data-help-toggle]")) helpArrow(event.target);
+  });
   root.addEventListener("click", (event) => {
     if (!event.target.closest(".cs-search")) results.hidden = true;
+    // ? 설명 상자: 누르면 열고 닫기, 바깥을 누르면 닫기
+    const helpToggle = event.target.closest("[data-help-toggle]");
+    for (const button of root.querySelectorAll('[data-help-toggle][aria-expanded="true"]')) {
+      if (button !== helpToggle) button.setAttribute("aria-expanded", "false");
+    }
+    if (helpToggle) {
+      helpArrow(helpToggle);
+      helpToggle.setAttribute("aria-expanded", String(helpToggle.getAttribute("aria-expanded") !== "true"));
+      return;
+    }
     const oddsToggle = event.target.closest("[data-odds-toggle]");
     if (oddsToggle) {
       const odds = root.querySelector("[data-odds]");
@@ -958,6 +987,14 @@ export function render(root) {
     }
   });
   root.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      const open = root.querySelector('[data-help-toggle][aria-expanded="true"]');
+      if (open) {
+        open.setAttribute("aria-expanded", "false");
+        open.focus();
+        return;
+      }
+    }
     if (event.key === "Enter" && !event.isComposing && event.target.matches("[data-item-search]")) {
       event.preventDefault();
       results.querySelector("[data-pick-item]")?.click();

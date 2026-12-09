@@ -83,11 +83,13 @@ export async function openQuickStart({ onDone } = {}) {
     <header class="catalog-history-dialog-head"><div><span class="ym-chip">빠른 시작</span><h2 id="qs-title">${accountList.length ? "캐릭터 더 등록하기" : "계정·캐릭터 한 번에 만들기"}</h2></div><button type="button" class="mo-ghost" data-close aria-label="닫기">닫기 ×</button></header>
     <p class="qs-lead">캐릭터 이름을 쓰면 아래에 칸이 하나 더 생겨요. 레벨·직업은 비워도 되고 나중에 캐릭터 관리에서 고칠 수 있어요.</p>
     <div class="qs-accounts" data-qs-accounts></div>
+    <button type="button" class="qs-more-acc" data-qs-more-acc>+ 다른 계정에도 넣기</button>
     <p class="qs-status" data-qs-status role="status" aria-live="polite"></p>
     <footer class="qs-foot"><button type="button" class="mo-ghost" data-close>취소</button><button type="submit" class="ym-add qs-save" data-qs-save>만들기</button></footer>
   </form>`;
   document.body.append(dialog);
   const box = dialog.querySelector("[data-qs-accounts]");
+  const moreAccount = dialog.querySelector("[data-qs-more-acc]");
   const status = dialog.querySelector("[data-qs-status]");
 
   const rowHtml = () => `<li class="qs-row"><input class="qs-name" data-qs-name maxlength="30" placeholder="캐릭터 이름" autocomplete="off" aria-label="캐릭터 이름" /><input class="qs-level" data-qs-level type="number" inputmode="numeric" min="1" max="200" placeholder="레벨" aria-label="레벨" /><select class="qs-job" data-qs-job aria-label="직업">${options}</select></li>`;
@@ -99,7 +101,7 @@ export async function openQuickStart({ onDone } = {}) {
   const accountHtml = (name, index) => {
     const isOld = accountNames.has(name);
     const newName = isOld ? nextNewName() : name;
-    return `<section class="qs-account ym-glass${isOld ? " is-existing" : " is-new"}" style="--i:${index}" data-new-name="${escapeHtml(newName)}">${pickHtml(name)}<label class="qs-account-name"><span>${isOld ? "계정" : "새 계정"}</span><input data-qs-account maxlength="30" value="${escapeHtml(name)}" placeholder="새 계정 이름" aria-label="계정 이름" /></label><ol class="qs-rows">${rowHtml()}</ol><small class="qs-count" data-qs-count>${used.get(name) ?? 0} / 6${used.get(name) ? " · 있는 계정" : ""}</small></section>`;
+    return `<section class="qs-account ym-glass${isOld ? " is-existing" : " is-new"}" style="--i:${index}" data-new-name="${escapeHtml(newName)}">${index ? `<button type="button" class="qs-acc-remove" data-qs-remove aria-label="이 계정 칸 빼기" title="이 계정 칸 빼기">×</button>` : ""}${pickHtml(name)}<label class="qs-account-name"><span>${isOld ? "계정" : "새 계정"}</span><input data-qs-account maxlength="30" value="${escapeHtml(name)}" placeholder="새 계정 이름" aria-label="계정 이름" /></label><ol class="qs-rows">${rowHtml()}</ol><small class="qs-count" data-qs-count>${used.get(name) ?? 0} / 6${used.get(name) ? " · 있는 계정" : ""}</small></section>`;
   };
   // 아직 없는 계정 이름(본계정 → 부계정 → 계정 n)
   const nextNewName = () => {
@@ -146,8 +148,7 @@ export async function openQuickStart({ onDone } = {}) {
       const base = used.get(account.querySelector("[data-qs-account]").value.trim()) ?? 0;
       account.querySelector("[data-qs-count]").textContent = `${base + filled} / ${ACCOUNT_LIMIT}${base ? " · 있는 계정" : ""}`;
     }
-    const lastAccount = box.lastElementChild;
-    if (lastAccount && [...lastAccount.querySelectorAll("[data-qs-name]")].some(i => i.value.trim())) addAccount();
+    moreAccount.hidden = box.children.length >= MAX_ACCOUNTS;
   };
   addAccount();
 
@@ -155,6 +156,9 @@ export async function openQuickStart({ onDone } = {}) {
   dialog.addEventListener("close", () => dialog.remove());
   dialog.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", close));
   box.addEventListener("click", event => { const b = event.target.closest("[data-qs-pick]"); if (b && !b.disabled) pickAccount(b); });
+  // 계정 칸은 자동으로 늘리지 않고 버튼으로만 더한다(2026-12-09 사용자 지적: 이름을 쓰면 계정 칸이 둘 생겨 헷갈림).
+  moreAccount.addEventListener("click", () => { addAccount(); grow(); box.lastElementChild?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); box.lastElementChild?.querySelector("[data-qs-name]")?.focus(); });
+  box.addEventListener("click", event => { const r = event.target.closest("[data-qs-remove]"); if (r) { r.closest(".qs-account").remove(); grow(); moreAccount.focus(); } });
   // 계정 버튼 줄: 세로 휠도 가로로 부드럽게 넘긴다.
   box.addEventListener("wheel", event => {
     const row = event.target.closest("[data-qs-pick-row]");

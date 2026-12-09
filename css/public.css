@@ -51,3 +51,7 @@ th, td { padding: 12px 14px; border-bottom: 1px solid var(--line); text-align: l
 th { color: var(--gold); font-size: 12px; letter-spacing: .04em; background: var(--panel); }
 tr:last-child td { border-bottom: 0; }
 td strong { color: var(--text); }
+/* 2026-12-09 사이트 전체 마우스 모양(직접 그린 도트 화살표·손가락) */
+html { cursor: url("../img/cursor/arrow.png") 1 1, auto; cursor: -webkit-image-set(url("../img/cursor/arrow.png") 1x, url("../img/cursor/arrow@2x.png") 2x) 1 1, auto; }
+:where(label) { cursor: url("../img/cursor/arrow.png") 1 1, auto; cursor: -webkit-image-set(url("../img/cursor/arrow.png") 1x, url("../img/cursor/arrow@2x.png") 2x) 1 1, auto; }
+:where(a[href], button:not(:disabled), summary) { cursor: url("../img/cursor/hand.png") 6 1, pointer; cursor: -webkit-image-set(url("../img/cursor/hand.png") 1x, url("../img/cursor/hand@2x.png") 2x) 6 1, pointer; }

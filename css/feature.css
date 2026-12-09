@@ -23,7 +23,7 @@
 .steps li::before { content: counter(step); flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: rgba(237, 205, 138, .16); color: var(--gold); font-size: 13px; font-weight: 800; }
 .hint { font-size: 13px; }
 .faq details { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); margin-bottom: 10px; }
-.faq summary { cursor: pointer; padding: 14px 18px; font-weight: 700; color: var(--text); }
+.faq summary { cursor: var(--cur-hand); padding: 14px 18px; font-weight: 700; color: var(--text); }
 .faq summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 14px; }
 .faq details p { margin: 0; padding: 0 18px 16px; }
 .feature-nav { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0 30px; }

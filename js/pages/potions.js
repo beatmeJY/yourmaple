@@ -201,6 +201,36 @@ export function render(root) {
 
   root.innerHTML = `
     <div class="pt-page" data-tone="${state.tab}">
+      <!-- 펫 물약 세팅은 맨 위(2026-12-09 사용자 요청) -->
+      <h2 class="pt-sech"><img class="pt-sech-pet" src="${HUSKY}" alt="" width="41" height="37" decoding="async" />펫 물약 세팅 <small>맞아도 안 죽는 가장 싼 세팅</small></h2>
+      <section class="pt-pet" aria-label="펫 물약 세팅" data-plan-kind="${state.planKind}">
+        <div class="pt-panel pt-pet-cond">
+          <div class="pt-prow">
+            <div class="pt-plab"><b>세팅 종류</b></div>
+            <div class="pt-keys" role="tablist" aria-label="세팅 종류">
+              <button type="button" role="tab" class="pt-key is-hp" data-plan-kind="hp" aria-selected="${state.planKind === "hp"}"><span>HP</span></button>
+              <button type="button" role="tab" class="pt-key is-mp" data-plan-kind="mp" aria-selected="${state.planKind === "mp"}"><span>MP</span></button>
+            </div>
+          </div>
+          <div class="pt-prow">
+            <div class="pt-plab"><b>내 최대치</b></div>
+            <div class="pt-maxes">
+              <label class="pt-gf pt-gf-max is-hp"><i class="is-hp">HP</i><input data-max="hp" inputmode="numeric" autocomplete="off" placeholder="최대 HP" aria-label="내 최대 HP" /></label>
+              <label class="pt-gf pt-gf-max is-mp"><i class="is-mp">MP</i><input data-max="mp" inputmode="numeric" autocomplete="off" placeholder="최대 MP" aria-label="내 최대 MP" /></label>
+            </div>
+          </div>
+          <div class="pt-prow">
+            <div class="pt-plab"><b data-target-label>목표 HP</b></div>
+            <label class="pt-gf"><i class="is-target">목표</i><input data-target inputmode="numeric" autocomplete="off" placeholder="예: 4000" aria-label="목표 HP" /></label>
+          </div>
+          <div class="pt-prow pt-boss-row" data-boss-row>
+            <div class="pt-plab"><b>보스 피격으로 고르기</b></div>
+            <div class="pt-bosses" role="group" aria-label="보스 피격 피해로 목표 HP 고르기" data-presets></div>
+          </div>
+        </div>
+        <div class="pt-plan-out" data-plan aria-live="polite"></div>
+      </section>
+
       <header class="pt-hero">
         <div class="pt-hero-copy">
           <p class="pt-kick" data-kick></p>
@@ -231,35 +261,6 @@ export function render(root) {
         </button>`).join("")}
       </section>
 
-
-      <h2 class="pt-sech"><img class="pt-sech-pet" src="${HUSKY}" alt="" width="41" height="37" decoding="async" />펫 물약 세팅 <small>맞아도 안 죽는 가장 싼 세팅</small></h2>
-      <section class="pt-pet" aria-label="펫 물약 세팅" data-plan-kind="${state.planKind}">
-        <div class="pt-panel pt-pet-cond">
-          <div class="pt-prow">
-            <div class="pt-plab"><b>세팅 종류</b></div>
-            <div class="pt-keys" role="tablist" aria-label="세팅 종류">
-              <button type="button" role="tab" class="pt-key is-hp" data-plan-kind="hp" aria-selected="${state.planKind === "hp"}"><span>HP</span></button>
-              <button type="button" role="tab" class="pt-key is-mp" data-plan-kind="mp" aria-selected="${state.planKind === "mp"}"><span>MP</span></button>
-            </div>
-          </div>
-          <div class="pt-prow">
-            <div class="pt-plab"><b>내 최대치</b></div>
-            <div class="pt-maxes">
-              <label class="pt-gf pt-gf-max is-hp"><i class="is-hp">HP</i><input data-max="hp" inputmode="numeric" autocomplete="off" placeholder="최대 HP" aria-label="내 최대 HP" /></label>
-              <label class="pt-gf pt-gf-max is-mp"><i class="is-mp">MP</i><input data-max="mp" inputmode="numeric" autocomplete="off" placeholder="최대 MP" aria-label="내 최대 MP" /></label>
-            </div>
-          </div>
-          <div class="pt-prow">
-            <div class="pt-plab"><b data-target-label>목표 HP</b></div>
-            <label class="pt-gf"><i class="is-target">목표</i><input data-target inputmode="numeric" autocomplete="off" placeholder="예: 4000" aria-label="목표 HP" /></label>
-          </div>
-          <div class="pt-prow pt-boss-row" data-boss-row>
-            <div class="pt-plab"><b>보스 피격으로 고르기</b></div>
-            <div class="pt-bosses" role="group" aria-label="보스 피격 피해로 목표 HP 고르기" data-presets></div>
-          </div>
-        </div>
-        <div class="pt-plan-out" data-plan aria-live="polite"></div>
-      </section>
 
       <h2 class="pt-sech">가성비 순위 <small>이름을 누르면 자세히 볼 수 있어요</small></h2>
       <p class="pt-legend" data-legend></p>

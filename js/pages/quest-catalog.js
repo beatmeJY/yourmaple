@@ -22,6 +22,7 @@ import { translateDbError } from "../db-error.js";
 import { OTHER_AREA, QUEST_AREAS, questAreaOf, questAreas, questRegionFilter } from "../quest-regions.js";
 import { openQuestItemsEditor } from "../quest-items-editor.js";
 import { openQuestDelete } from "../quest-delete.js";
+import { mountRewardTips } from "../reward-tip.js";
 
 const API = "https://maplestory.io/api";
 const safeVersion = v => /^[a-z]{3}\/\d{1,4}$/.test(String(v ?? "").toLowerCase()) ? String(v).toLowerCase() : "";
@@ -46,6 +47,51 @@ function entryParts(x, size) {
   if (x.monster) return { name: x.monster.name, href: x.monster.source_id ? `/monsters/${encodeURIComponent(x.monster.source_id)}/` : "", art: catalogMonsterImage(x.monster, size), kind: "monster", level: x.monster.level };
   if (x.m) return { name: x.n ?? `몬스터 ${x.m}`, href: "", art: catalogMonsterImage({ source_id: x.m, name: x.n ?? "", image_url: `${API}/${safeVersion(x.v) || "gms/83"}/mob/${encodeURIComponent(x.m)}/render/stand` }, size), kind: "monster" };
   return { name: x.n ?? `아이템 ${x.i}`, href: "", art: apiImage("item", x.i, x.v, "qc-entry-image", size), kind: "item" };
+}
+
+// 시작 맵 아이콘(2026-12-09 사용자 요청): 목록 자료엔 맵 번호가 없어 공개 퀘스트 표에서 한 번에 받아 기억한다.
+const startMaps = new Map(); // 퀘스트 번호 → 시작 맵 번호(없으면 null)
+const mapIcon = id => id ? apiImage("map", id, "gms/92", "qc-map-icon", 18).replace("<img ", `<img aria-hidden="true" `) : "";
+const regionHtml = q => `<span class="qc-region" data-region-sid="${escapeHtml(String(q.source_id))}">${mapIcon(startMaps.get(String(q.source_id)))}<span>${escapeHtml(q.region ?? "지역 없음")}</span></span>`;
+// 줄 앞머리: 레벨 → 시작 NPC(얼굴+이름) → 지도 아이콘+지역. 2026-12-09 사용자 결정.
+const npcTag = npc => `<span class="qc-card-npc"${npc?.n ? ` title="시작 NPC ${escapeHtml(npc.n)}"` : ""}><span class="qc-npc-face">${npc ? npcImage(npc, 32) || initial(npc.n) : initial("?")}</span><span class="qc-npc-name">${escapeHtml(npc?.n ?? "NPC 미제공")}</span></span>`;
+async function fillStartMaps(root, rows) {
+  const want = [...new Set(rows.map(r => String(r.source_id)))].filter(id => !startMaps.has(id));
+  if (want.length) {
+    const supabase = await getSupabase();
+    const out = await supabase.from("catalog_quests").select("source_id, start_map").in("source_id", want.map(Number));
+    if (out.error) return;
+    for (const id of want) startMaps.set(id, null);
+    for (const r of out.data ?? []) startMaps.set(String(r.source_id), r.start_map ?? null);
+  }
+  if (!root.isConnected) return;
+  root.querySelectorAll("[data-region-sid]").forEach(el => {
+    if (el.querySelector(".qc-map-icon")) return;
+    const icon = mapIcon(startMaps.get(el.dataset.regionSid));
+    if (icon) el.insertAdjacentHTML("afterbegin", icon);
+  });
+}
+
+// 보상 아이템 정보 창(js/reward-tip.js)에 넘길 값. 2026-12-09 사용자 요청.
+function rewardTipAttrs(x) {
+  const sid = x.item?.source_id ?? x.i;
+  if (sid == null) return "";
+  const note = [x.r ? "그중 하나" : "", x.j ? "맞는 직업만" : ""].filter(Boolean).join(" · ");
+  return ` data-reward-tip="${escapeHtml(String(sid))}"${x.item?.id ? ` data-reward-uuid="${escapeHtml(x.item.id)}"` : ""} data-reward-name="${escapeHtml(x.item?.name ?? x.n ?? "")}" data-reward-count="${escapeHtml(String(x.c ?? 1))}"${note ? ` data-reward-note="${escapeHtml(note)}"` : ""}`;
+}
+
+// 완료 조건 정보 창: 퀘스트 상세(캐시됨)에서 조건을 읽어 "단단한 뿔 100개"처럼 그림과 함께. 2026-12-09 사용자 요청.
+async function conditionTipHtml(sid) {
+  const out = await catalogRpc("catalog_quest_detail", { p_source_id: Number(sid) });
+  if (out.error) return "";
+  const list = out.data?.conditions ?? [];
+  if (!list.length) return `<p class="rt-note">모을 것·잡을 것이 없어요.</p>`;
+  return `<ul class="rt-conds">${list.map(x => {
+    const part = entryParts(x, 32);
+    const n = Number(x.c ?? 1);
+    const count = part.kind === "monster" ? `${formatCount(n)}마리` : `${formatCount(n)}개`;
+    return `<li><span class="rt-cond-art">${part.art || initial(part.name)}</span><span class="rt-cond-name">${escapeHtml(part.name)}${part.kind === "monster" ? `<small>${part.level != null ? `Lv.${escapeHtml(formatCount(part.level))} ` : ""}몬스터</small>` : ""}</span><b>${escapeHtml(count)}</b></li>`;
+  }).join("")}</ul>`;
 }
 
 // 캐릭터별 완료 체크(2026-12-07 사용자 요청, sql/090): 화면을 열면 먼저 어떤 캐릭터로 볼지 고른다(이 탭에서 한 번, 다음엔 마지막 캐릭터가 골라져 있음).
@@ -113,6 +159,7 @@ const charJob = c => { const job = jobRecord(c); return `<span class="qc-who-job
 
 export async function render(root) {
   mountCatalogImageFallback(root);
+  mountRewardTips(root, { conditions: conditionTipHtml });
   const slug = questSlugFromPath(location.pathname);
   if (slug) return renderDetail(root, slug);
   const params = new URLSearchParams(location.search);
@@ -297,6 +344,12 @@ export async function render(root) {
     // 지역 여러 개를 함께 볼 때는 지역이 바뀔 때마다 제목을 넣는다(서버가 고른 지역 순서로 돌려준다).
     const grouped = boardReady === true && regionsSent.length > 1;
     let last = null;
+    // 캐릭터 칩 칸 폭: 내 캐릭터 수에 맞춰(칩 34px + 간격 4px, 5명 넘으면 더보기 자리). 최소는 레벨 조정·+ 버튼 폭. 2026-12-09 사용자 요청.
+    const ctx = chipCtx();
+    if (ctx && !ctx.empty) {
+      const n = Math.min(ctx.characters.length, CHIP_SHOW);
+      list.style.setProperty("--qc-chip-w", `${Math.max(132, 16 + n * 38 - 4 + (ctx.characters.length > CHIP_SHOW || n > 1 ? 46 : 0))}px`);
+    } else list.style.setProperty("--qc-chip-w", "132px");
     list.innerHTML = rows.length ? rows.map((q, index) => {
       const key = q.region ?? "";
       let head = "";
@@ -309,6 +362,7 @@ export async function render(root) {
       return head + (q.chain_root != null ? chainCell(q, index, checkable(), openChains.has(q.chain_root) ? chains.get(q.chain_root) ?? null : undefined, busy, false, null, chipCtx()) : questCard(q, index, checkable(), chipCtx()));
     }).join("") : `<p class="empty">${byJob() && mine && area && areas?.find(x => x.id === area)?.can === 0 ? `이 지역 퀘스트는 ${escapeHtml(jobDisplayName(jobRecord(character)) || character.job || "이 직업")} 대상이 아니에요. "내 직업만"을 끄면 모두 볼 수 있어요.` : checkable() && status === "done" ? "이 조건에서 깬 퀘스트가 아직 없어요." : checkable() && status === "todo" ? "이 조건의 퀘스트를 모두 깼어요!" : level() ? "이 레벨에 받을 수 있는 퀘스트가 없어요. 레벨을 비우거나 바꿔 보세요." : "검색 결과가 없습니다."}</p>`;
     for (const q of rows) if (q.chain_root != null && openChains.has(q.chain_root)) void loadChain(q.chain_root);
+    void fillStartMaps(root, rows);
   }
 
   // 펼친 연속 퀘스트 묶음의 퀘스트 목록을 불러온다(검색어·레벨에 맞는 퀘스트는 표시용으로 hit).
@@ -494,16 +548,15 @@ function questCard(q, index, checkable = false, chips = null) {
   const rewardName = x => `${x.n ?? "아이템"}${x.c > 1 ? ` ×${x.c}` : ""}`;
   const shownItems = (q.rewards ?? []).slice(0, 3), restItems = (q.rewards ?? []).slice(3);
   const restTip = [...restItems.map(rewardName), more ? `외 ${formatCount(more)}개` : ""].filter(Boolean).join(", ");
-  const items = shownItems.map(x => `<span class="qc-face" title="${escapeHtml(rewardName(x))}">${apiImage("item", x.i, x.v, "qc-entry-image", 28) || initial(x.n)}</span>`).join("")
+  const items = shownItems.map(x => `<span class="qc-face"${rewardTipAttrs(x)} aria-label="${escapeHtml(rewardName(x))}">${apiImage("item", x.i, x.v, "qc-entry-image", 28) || initial(x.n)}</span>`).join("")
     + (restTip ? `<span class="qc-face is-more" title="${escapeHtml(restTip)}" aria-label="보상 더: ${escapeHtml(restTip)}">…</span>` : "");
   const done = checkable && q.done;
   return `<div class="qc-cell${checkable && !chips ? " has-check" : ""}${chips ? " has-chips" : ""}${done ? " is-done" : ""}${q.ok === false ? " is-other-job" : ""}" style="--i:${Math.min(index, 16)}"><a class="qc-card ym-glass" href="${questHref(q)}">
-    <span class="qc-card-top"><span class="qc-lv">${escapeHtml(levelText(q))}</span><span class="qc-region">${escapeHtml(q.region ?? "지역 없음")}</span>${q.chain ? `<span class="qc-chain-mark" title="이어지는 퀘스트가 있어요" aria-label="연속 퀘스트">연속</span>` : ""}${q.ok === false ? `<span class="qc-other-job" title="고른 캐릭터의 직업으로는 깰 수 없어요">다른 직업</span>` : ""}</span>
+    <span class="qc-card-top"><span class="qc-lv">${escapeHtml(levelText(q))}</span>${npcTag(q.start_npc)}${regionHtml(q)}${q.chain ? `<span class="qc-chain-mark" title="이어지는 퀘스트가 있어요" aria-label="연속 퀘스트">연속</span>` : ""}${q.ok === false ? `<span class="qc-other-job" title="고른 캐릭터의 직업으로는 깰 수 없어요">다른 직업</span>` : ""}</span>
     <h2 title="${escapeHtml(q.name)}">${escapeHtml(q.name)}</h2><span class="qc-card-break" aria-hidden="true"></span>
-    <span class="qc-card-npc"${q.start_npc ? ` title="시작 NPC ${escapeHtml(q.start_npc.n ?? "")}"` : ""}>${q.start_npc ? `<span class="qc-npc-face">${npcImage(q.start_npc, 32) || initial(q.start_npc.n)}</span><span>${escapeHtml(q.start_npc.n ?? "NPC")}</span>` : `<span class="hint">NPC 미제공</span>`}</span>
     ${jobs ? `<span class="qc-card-jobs" title="${escapeHtml(jobs)} 전용">${escapeHtml(jobs)} 전용</span>` : ""}
     <span class="qc-card-foot"><span class="qc-card-pills">${pills || `<span class="qc-pill">보상 수치 미제공</span>`}</span>${items ? `<span class="qc-card-faces">${items}</span>` : ""}</span>
-    ${q.condition_count ? `<span class="qc-card-goal" title="모을 것·잡을 것 ${formatCount(q.condition_count)}가지">조건 ${formatCount(q.condition_count)}</span>` : ""}
+    ${q.condition_count ? `<span class="qc-card-goal" data-cond-tip="${escapeHtml(String(q.source_id))}" data-cond-name="${escapeHtml(q.name)}" aria-label="완료 조건 ${formatCount(q.condition_count)}가지">조건 ${formatCount(q.condition_count)}</span>` : ""}
   </a>${chips ? charChips(q, chips) : checkable ? checkButton(q, done) : ""}</div>`;
 }
 
@@ -527,11 +580,10 @@ function chainCell(q, index, checkable, members, busy, quiet = false, popSid = n
   const next = !checkable ? "" : q.next
     ? `<span class="qc-chain-next"><small>다음</small><b>${escapeHtml(q.next.name ?? "")}</b>${q.next.min_level != null ? `<em>Lv.${escapeHtml(formatCount(q.next.min_level))}</em>` : ""}</span>`
     : `<span class="qc-chain-next is-clear"><b>모두 깼어요</b></span>`;
-  const npc = q.start_npc ? `<span class="qc-card-npc"><span class="qc-npc-face">${npcImage(q.start_npc, 32) || initial(q.start_npc.n)}</span><span>${escapeHtml(q.start_npc.n ?? "NPC")}</span></span>` : "";
   const head = `<button type="button" class="qc-card qc-chain-card${open ? "" : " ym-glass"}" data-chain-toggle aria-expanded="${open}" aria-controls="qc-chain-${rid}">
-    <span class="qc-card-top"><span class="qc-lv">${escapeHtml(lv)}</span><span class="qc-region">${escapeHtml(q.region ?? "지역 없음")}</span><span class="qc-chain-badge"><i aria-hidden="true"></i>연속 ${escapeHtml(formatCount(size))}</span>${q.ok === false ? `<span class="qc-other-job" title="고른 캐릭터의 직업으로는 깰 수 없어요">다른 직업</span>` : ""}</span>
+    <span class="qc-card-top"><span class="qc-lv">${escapeHtml(lv)}</span>${open ? "" : npcTag(q.start_npc)}${regionHtml(q)}<span class="qc-chain-badge"><i aria-hidden="true"></i>연속 ${escapeHtml(formatCount(size))}</span>${q.ok === false ? `<span class="qc-other-job" title="고른 캐릭터의 직업으로는 깰 수 없어요">다른 직업</span>` : ""}</span>
     <span class="qc-chain-title"><b title="${escapeHtml(q.name)}">${escapeHtml(q.name)}</b><small>외 ${escapeHtml(formatCount(Math.max(0, size - 1)))}개 이어짐</small></span>
-    ${open ? "" : npc}${track}${open ? "" : next}${filtered ? `<span class="qc-chain-hits">조건에 맞는 퀘스트 ${escapeHtml(formatCount(q.chain_hits))}개</span>` : ""}
+    ${track}${open ? "" : next}${filtered ? `<span class="qc-chain-hits">조건에 맞는 퀘스트 ${escapeHtml(formatCount(q.chain_hits))}개</span>` : ""}
     <span class="qc-chain-open"><span>${open ? "접기" : "단계 보기"}</span><i class="qc-chain-caret" aria-hidden="true"></i></span>
   </button>`;
   const body = open ? `<div class="qc-chain-body" id="qc-chain-${rid}">${chainBody(members, checkable, q.region ?? "", busy, filtered, popSid, chips)}</div>` : "";
@@ -667,7 +719,7 @@ function npcFields(side, label, npc, map) {
 }
 
 function npcCard(npc, role, map, mapNumber, same = false) {
-  const place = map ? `<a class="qc-npc-map" href="/maps/${encodeURIComponent(String(map.source_id))}/">${escapeHtml(map.name)}${map.street_name && map.street_name !== map.name ? `<small>${escapeHtml(map.street_name)}</small>` : ""}</a>` : mapNumber ? `<span class="qc-npc-map is-plain">맵 ${escapeHtml(String(mapNumber))}</span>` : "";
+  const place = map ? `<a class="qc-npc-map" href="/maps/${encodeURIComponent(String(map.source_id))}/">${mapIcon(map.source_id)}${escapeHtml(map.name)}${map.street_name && map.street_name !== map.name ? `<small>${escapeHtml(map.street_name)}</small>` : ""}</a>` : mapNumber ? `<span class="qc-npc-map is-plain">${mapIcon(mapNumber)}맵 ${escapeHtml(String(mapNumber))}</span>` : "";
   return `<div class="qc-npc-card${role === "완료" ? " is-end" : ""}"><span class="qc-npc-role">${role}</span><span class="qc-npc-portrait">${npc ? npcImage(npc, 64) || initial(npc.n) : initial("?")}</span><strong>${escapeHtml(npc?.n ?? "미제공")}</strong>${same ? `<small class="hint">시작과 같음</small>` : ""}${place}</div>`;
 }
 
@@ -695,7 +747,7 @@ function entryRow(x, index, goal) {
   const part = entryParts(x, 44);
   const name = part.href ? `<a href="${part.href}">${escapeHtml(part.name)}</a>` : `<span>${escapeHtml(part.name)}</span>`;
   const verb = goal ? (part.kind === "monster" ? "물리치기" : "모으기") : "";
-  return `<li class="qc-entry is-${part.kind}" style="--i:${Math.min(index, 16)}"><span class="qc-entry-art">${part.art || initial(part.name)}</span><span class="qc-entry-copy"><b>${name}</b><small>${goal ? `${part.kind === "monster" ? "몬스터" : "아이템"} ${verb}` : part.kind === "monster" ? "몬스터" : "아이템"}${part.level != null ? ` · Lv.${escapeHtml(formatCount(part.level))}` : ""}${!goal && x.j ? " · 맞는 직업만" : ""}${part.href ? "" : " · 도감 미등록"}</small></span><span class="qc-entry-count" aria-label="${formatCount(x.c ?? 1)}${part.kind === "monster" ? "마리" : "개"}">×${escapeHtml(formatCount(x.c ?? 1))}</span></li>`;
+  return `<li class="qc-entry is-${part.kind}" style="--i:${Math.min(index, 16)}"${!goal && part.kind === "item" ? rewardTipAttrs(x) : ""}><span class="qc-entry-art">${part.art || initial(part.name)}</span><span class="qc-entry-copy"><b>${name}</b><small>${goal ? `${part.kind === "monster" ? "몬스터" : "아이템"} ${verb}` : part.kind === "monster" ? "몬스터" : "아이템"}${part.level != null ? ` · Lv.${escapeHtml(formatCount(part.level))}` : ""}${!goal && x.j ? " · 맞는 직업만" : ""}${part.href ? "" : " · 도감 미등록"}</small></span><span class="qc-entry-count" aria-label="${formatCount(x.c ?? 1)}${part.kind === "monster" ? "마리" : "개"}">×${escapeHtml(formatCount(x.c ?? 1))}</span></li>`;
 }
 
 function storyPanel(q) {
