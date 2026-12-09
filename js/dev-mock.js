@@ -551,9 +551,9 @@ function assertMockReviewer() { if (!reviewAllowed()) throw Object.assign(new Er
 
 const RPCS = {
   can_review_catalog() { return reviewAllowed(); },
-  catalog_review_list({p_query="",p_kind="",p_status="",p_page=0}={}) {
-    assertMockReviewer();const all=mockReviewRows();const rows=all.filter(x=>(!p_query||x.draft.name.includes(p_query)||x.source_id===p_query)&&(!p_kind||x.review_kind===p_kind)&&(p_status==="deleted"?!!x.deleted_at:!x.deleted_at&&(!p_status||x.status===p_status)));
-    return {total:rows.length,counts:{all:all.filter(x=>!x.deleted_at).length,deleted:all.filter(x=>x.deleted_at).length,published:all.filter(x=>!x.deleted_at&&x.published_item_id).length,ready:all.filter(x=>!x.deleted_at&&x.status==="ready").length},rows:rows.slice(p_page*24,p_page*24+24).map(x=>({...x,name:x.draft.name}))};
+  catalog_review_list({p_query="",p_kind="",p_status="pending",p_page=0}={}) {
+    assertMockReviewer();const all=mockReviewRows();const rows=all.filter(x=>(!p_query||x.draft.name.includes(p_query)||x.source_id===p_query)&&(!p_kind||x.review_kind===p_kind)&&(p_status==="deleted"?!!x.deleted_at:!x.deleted_at&&(!p_status||(p_status==="published"?Boolean(x.published_item_id)&&x.published_revision===x.revision:p_status==="pending"?!(x.published_item_id&&x.published_revision===x.revision):x.status===p_status&&!(x.published_item_id&&x.published_revision===x.revision)))));
+    return {total:rows.length,counts:{all:all.filter(x=>!x.deleted_at).length,deleted:all.filter(x=>x.deleted_at).length,published:all.filter(x=>!x.deleted_at&&x.published_item_id&&x.published_revision===x.revision).length,pending:all.filter(x=>!x.deleted_at&&!(x.published_item_id&&x.published_revision===x.revision)).length,ready:all.filter(x=>!x.deleted_at&&x.status==="ready"&&!(x.published_item_id&&x.published_revision===x.revision)).length},rows:rows.slice(p_page*24,p_page*24+24).map(x=>({...x,name:x.draft.name}))};
   },
   catalog_review_set_deleted({p_id,p_revision,p_deleted}) {
     assertMockReviewer();const row=mockReviewRows().find(x=>x.source_id===p_id);if(!row)throw new Error("검토 항목이 없습니다");

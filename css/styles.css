@@ -19330,3 +19330,8 @@ input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled), input
 @media (prefers-reduced-motion: reduce) {
   .cs2 .cs-help-tip, .cs2 .cs-help-btn { transition: none; }
 }
+
+/* 성장 가능 횟수는 일반 옵션 아래에서 차분한 바이올렛으로 구분한다. */
+.equipment-stat.is-growth { margin-top: 8px; border-color: color-mix(in srgb, var(--violet) 24%, var(--line)); background: color-mix(in srgb, var(--violet) 6%, var(--glass)); }
+.equipment-stat.is-growth dt, .equipment-stat.is-growth strong { color: var(--violet); }
+.equipment-growth-label { color: color-mix(in srgb, var(--violet) 72%, var(--muted)); font-size: 11px; font-weight: 500; }

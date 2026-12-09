@@ -73,3 +73,6 @@ assert(growthCard.includes('레벨업 가능 횟수'));assert(growthCard.include
 assert(equipmentCard({item:{name:'성장불가',category:'장비',level_up_count:0}}).includes('0회'));
 assert(!equipmentCard({item:{name:'미확인',category:'장비'}}).includes('레벨업 가능 횟수'));
 console.log('장비 성장0/미제공 구분·HP 고정/퍼센트 분리·퍼센트 범위·등급공속 숫자추정없음 통과');
+
+assert(growthCard.indexOf("레벨업 가능 횟수")>growthCard.indexOf("+10%"),"성장 횟수는 모든 옵션 아래");
+assert(growthCard.includes("equipment-stat is-growth"),"성장 전용 색상 클래스");
