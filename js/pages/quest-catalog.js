@@ -745,36 +745,51 @@ async function renderDetail(root, slug, { push = false } = {}) {
 }
 
 // 상세의 "깼어요" 버튼: 목록에서 고른 캐릭터(이 기기에 기억)로 체크한다. 로그인 전·캐릭터를 안 골랐거나 sql/090 전이면 안내만.
+// 상세 화면: 내 캐릭터마다 깬 체크(2026-12-10 사용자 요청). 받을 수 있는 캐릭터는 크게, 레벨·직업이 안 맞는 캐릭터는 접어 둔다.
 async function mountDetailCheck(box, q) {
-  if (!box) return;
-  if (!isLoggedIn()) return;
-  const id = readStore(localStorage, PICK_KEY);
-  if (!id) { box.innerHTML = `<a class="qc-done-link" href="/quests/?pick">캐릭터를 고르면 깬 퀘스트를 체크할 수 있어요</a>`; return; }
-  const supabase = await getSupabase();
-  const [who, row] = await Promise.all([
-    supabase.from("characters").select("id, name, level").eq("id", id).maybeSingle(),
-    supabase.from("character_catalog_quests").select("id").eq("character_id", id).eq("quest_source_id", q.source_id).maybeSingle(),
-  ]);
-  if (!box.isConnected || who.error || !who.data || row.error) return;
-  let done = !!row.data;
+  if (!box || !isLoggedIn()) return;
+  const loaded = await loadCharacters();
+  if (!box.isConnected) return;
+  if (loaded.error || !loaded.sets) { if (loaded.tableReady === false) return; box.innerHTML = `<p class="hint">캐릭터 체크를 불러오지 못했어요.</p>`; return; }
+  const list = loaded.list, sets = loaded.sets, busy = new Set();
+  if (!list.length) { box.innerHTML = `<a class="qc-done-link" href="/characters/">캐릭터를 등록하면 깬 퀘스트를 체크할 수 있어요</a>`; return; }
+  const num = Number(q.source_id);
+  const ok = new Set(eligible(q, list).map(c => c.id));
+  const why = c => c.level == null ? "레벨 미입력" : q.min_level != null && c.level < q.min_level ? "레벨 부족" : q.max_level != null && c.level > q.max_level ? "레벨 초과" : "다른 직업";
+  let open = false;
+  const card = c => {
+    const done = sets.get(c.id)?.has(num) ?? false, can = ok.has(c.id);
+    return `<button type="button" class="qc-dchk${done ? " is-done" : ""}${can ? "" : " is-other"}" data-dchk="${escapeHtml(c.id)}" aria-pressed="${done}" style="${jobStyle(jobRecord(c))}"${busy.has(c.id) ? ` aria-busy="true"` : ""} aria-label="${escapeHtml(c.name)} ${done ? "깬 것 취소" : "깼어요"}">
+      <span class="qc-cchip-face">${charFace(c)}</span><span class="qc-dchk-text"><b>${escapeHtml(c.name)}</b><small>Lv.${escapeHtml(formatCount(c.level ?? 0))}${can ? "" : ` · ${why(c)}`}</small></span><span class="qc-done-box" aria-hidden="true">${CHECK_SVG}</span></button>`;
+  };
   const paint = () => {
-    box.innerHTML = `<button type="button" class="qc-done-toggle${done ? " is-done" : ""}" aria-pressed="${done}"><span class="qc-done-box">${CHECK_SVG}</span><span><b>${done ? "깬 퀘스트" : "깼으면 체크"}</b><small>${escapeHtml(who.data.name)} · Lv.${escapeHtml(formatCount(who.data.level ?? 0))}</small></span></button><a class="qc-done-link" href="/quests/?pick">캐릭터 바꾸기</a>`;
+    const mine = list.filter(c => ok.has(c.id)), rest = list.filter(c => !ok.has(c.id));
+    const doneN = list.filter(c => sets.get(c.id)?.has(num)).length;
+    box.innerHTML = `<div class="qc-dchk-head"><b>내 캐릭터</b><small>깬 캐릭터 ${formatCount(doneN)}/${formatCount(list.length)}</small></div>
+      <div class="qc-dchk-list">${mine.length ? mine.map(card).join("") : `<span class="qc-dchk-none">이 퀘스트를 받을 수 있는 캐릭터가 없어요</span>`}${open ? rest.map(card).join("") : ""}${rest.length ? `<button type="button" class="qc-cchip-more qc-dchk-more" data-dchk-more aria-expanded="${open}">${open ? "접기" : `다른 캐릭터 ${formatCount(rest.length)}명`}</button>` : ""}</div>`;
   };
   paint();
+  const supabase = await getSupabase();
   box.addEventListener("click", async event => {
-    const button = event.target.closest(".qc-done-toggle");
-    if (!button || button.disabled) return;
-    const next = !done;
-    done = next; paint();
-    const fresh = box.querySelector(".qc-done-toggle");
-    fresh.disabled = true;
-    if (next) { sfx("check"); burstAt(fresh, undefined, 18, 0.8); } else sfx("tick");
+    if (event.target.closest("[data-dchk-more]")) { open = !open; paint(); box.querySelector("[data-dchk-more]")?.focus({ preventScroll: true }); return; }
+    const button = event.target.closest("[data-dchk]");
+    if (!button) return;
+    const id = button.dataset.dchk;
+    if (busy.has(id)) return;
+    const set = sets.get(id) ?? sets.set(id, new Set()).get(id), next = !set.has(num);
+    if (next) set.add(num); else set.delete(num);
+    busy.add(id); paint();
+    const fresh = box.querySelector(`[data-dchk="${CSS.escape(id)}"]`);
+    fresh?.focus({ preventScroll: true });
+    if (next) { sfx("check"); if (fresh) burstAt(fresh, undefined, 18, 0.8); } else sfx("tick");
     const result = next
-      ? await supabase.from("character_catalog_quests").insert({ character_id: id, quest_source_id: q.source_id })
-      : await supabase.from("character_catalog_quests").delete().eq("character_id", id).eq("quest_source_id", q.source_id);
+      ? await supabase.from("character_catalog_quests").insert({ character_id: id, quest_source_id: num })
+      : await supabase.from("character_catalog_quests").delete().eq("character_id", id).eq("quest_source_id", num);
+    busy.delete(id);
     if (!box.isConnected) return;
-    if (result.error && !(next && result.error.code === "23505")) { done = !next; notify(`체크를 저장하지 못했어요. ${translateDbError(result.error)}`, "error"); }
+    if (result.error && !(next && result.error.code === "23505")) { if (next) set.delete(num); else set.add(num); notify(`체크를 저장하지 못했어요. ${translateDbError(result.error)}`, "error"); }
     paint();
+    box.querySelector(`[data-dchk="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
   });
 }
 

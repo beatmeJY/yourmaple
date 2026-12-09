@@ -19602,3 +19602,35 @@ input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled), input
 .qc-tools .qc-ml.is-on { border-color: color-mix(in srgb, var(--qc-hue) 45%, var(--line)); color: #ffe9c2; }
 .qc-tools .qc-ml.is-on i::after { background: #ffe9c2; }
 .qc-tools .qc-ml[hidden] { display: none; }
+
+/* 메포 비율 계산 머리말 그림: 왼쪽 메뉴와 같은 아이콘(2026-12-10). */
+.mpc-head-art { display: grid; place-items: center; }
+.mpc-head-art img { width: 48px; height: 48px; object-fit: contain; image-rendering: pixelated; filter: drop-shadow(0 6px 12px rgba(0, 0, 0, .4)); animation: mpc-art-float 3.6s ease-in-out infinite; }
+@keyframes mpc-art-float { 50% { transform: translateY(-3px); } }
+@media (max-width: 760px) { .mpc-head-art img { width: 38px; height: 38px; } }
+@media (prefers-reduced-motion: reduce) { .mpc-head-art img { animation: none; } }
+
+/* 퀘스트 상세: 내 캐릭터마다 깬 체크(2026-12-10). */
+.qc-hero-check:has(.qc-dchk-head) { display: grid; gap: 8px; margin-top: 4px; }
+.qc-dchk-head { display: flex; align-items: baseline; gap: 8px; }
+.qc-dchk-head b { font-size: 13px; color: var(--text-soft); }
+.qc-dchk-head small { color: var(--muted); font-size: 12px; }
+.qc-dchk-list { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.qc-dchk { --job: var(--job-color, hsl(85 60% 58%)); display: inline-flex; align-items: center; gap: 9px; min-height: 46px; padding: 6px 10px 6px 6px; border: 1px solid color-mix(in srgb, var(--job) 30%, var(--line)); border-radius: 14px; background: var(--glass); color: var(--text); font: inherit; text-align: left; cursor: var(--cur-hand); animation: ym-fade-up .35s var(--spring) both; transition: transform .3s var(--spring), border-color .2s, background .2s, box-shadow .25s, opacity .2s; }
+.qc-dchk:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--job) 60%, var(--line)); }
+.qc-dchk:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.qc-dchk .qc-cchip-face { flex: none; width: 34px; height: 34px; }
+.qc-dchk-text { display: grid; line-height: 1.2; }
+.qc-dchk-text b { font-size: 13.5px; }
+.qc-dchk-text small { color: var(--muted); font-size: 11.5px; }
+.qc-dchk .qc-done-box { margin-left: 4px; }
+.qc-dchk.is-done { border-color: hsl(85 60% 58%); background: color-mix(in srgb, hsl(85 60% 58%) 13%, var(--glass)); box-shadow: 0 0 18px -8px hsl(85 60% 58%); }
+.qc-dchk.is-done .qc-done-box { border-style: solid; background: hsl(85 60% 58%); color: #142006; animation: qc-check-pop .5s var(--spring); }
+.qc-dchk.is-other:not(.is-done) { opacity: .62; }
+.qc-dchk[aria-busy="true"] { pointer-events: none; }
+.qc-dchk-none { color: var(--muted); font-size: 12.5px; }
+.qc-dchk-more { min-height: 34px; }
+@media (max-width: 560px) { .qc-dchk { flex: 1 1 calc(50% - 4px); min-width: 0; } .qc-dchk-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+@media (prefers-reduced-motion: reduce) { .qc-dchk { animation: none; transition: none; } .qc-dchk.is-done .qc-done-box { animation: none; } }
+.qc-dchk .qc-done-box { width: 24px; height: 24px; border-radius: 8px; }
+.qc-dchk .qc-done-box svg { width: 15px; height: 15px; }

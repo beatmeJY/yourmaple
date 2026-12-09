@@ -75,7 +75,7 @@ export function render(root) {
   root.innerHTML = `
     <div class="mpc-page">
       <header class="mpc-head">
-        <span class="mpc-head-art" aria-hidden="true"><i class="is-p">P</i><i class="is-m">M</i><i class="is-w">₩</i></span>
+        <span class="mpc-head-art" aria-hidden="true"><img src="https://maplestory.io/api/gms/200/item/5680148/icon?resize=2" alt="" width="44" height="44" decoding="async" /></span>
         <div class="mpc-head-copy">
           <p class="mpc-kicker">현금 · 메소 · 메이플포인트</p>
           <h1>포인트 상품, 메소로 얼마?</h1>
