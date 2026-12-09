@@ -22,7 +22,7 @@ try {
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(15000);
  await page.goto('http://127.0.0.1:5514/?mock=reset');await page.waitForFunction(()=>localStorage.getItem('ym-mock-db'));
  await page.goto('http://127.0.0.1:5514/maps/100010000/');await page.locator('[data-stage]').waitFor();
- const mapIcon=page.locator('.nav img[src="img/map-sleepywood-hotel.png"]');await mapIcon.evaluate(img=>img.decode());assert.equal(await mapIcon.evaluate(img=>img.naturalWidth),804);await mapIcon.screenshot({path:"/tmp/ym-map-menu-icon.png"});
+ const mapIcon=page.locator('.nav img[src="img/map-victoria.png"]');await mapIcon.evaluate(img=>img.decode());assert.equal(await mapIcon.evaluate(img=>img.naturalWidth),100);await mapIcon.screenshot({path:"/tmp/ym-map-menu-icon.png"});
  await page.evaluate(fixes=>{
   const db=JSON.parse(localStorage.getItem('ym-mock-db'));const now=new Date().toISOString();
   const add=(sid,name)=>{if(!db.catalog_maps.some(m=>m.source_id===sid))db.catalog_maps.push({id:`map-${sid}`,source_id:sid,name,street_name:'검증 지역',name_source:'collected',updated_at:now,portals:[],spawns:[],render:{v:'gms/92'},minimap:null});};

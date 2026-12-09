@@ -80,7 +80,7 @@ for (const potion of POTIONS) {
 assert.equal(rows[0].potion.name, "사과");
 assert.deepEqual(rows.filter((row) => row.rank === 2).map((row) => row.potion.name).sort(), ["달걀", "빨간 포션"]);
 ({ rows } = rankPotions(POTIONS, { tab: "mp", useMyo: true }));
-assert.equal(rows.find((row) => row.potion.name === "두리안").price, 6160);
+assert.equal(rows.find((row) => row.potion.name === "두리안").price, 6465); // 2026-12-07 묘묘 패치 값(상점 6,530보다 쌈)
 
 // 회복량 버튼: 한 개 회복량이 기준 이상인 것만, 순위는 남은 것 기준, 막대는 거르기 전 전체 기준(그대로)
 ({ rows } = rankPotions([meat, laksa, red, cake], { tab: "hp", minRecover: 100 }));

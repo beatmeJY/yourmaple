@@ -19,6 +19,7 @@ import { findJob, jobDisplayName, jobLabel, jobRecord, jobStyle } from "../job-l
 import { isHiddenRoute } from "../routes.js";
 import { getSupabase } from "../supabase-client.js";
 import { notify } from "../toast.js";
+import { openQuickStart } from "../quick-start.js";
 
 const baseColumns = "id, account_id, server, name, job, job_id, level, gear_memo, extra_memo";
 const tailColumns = "updated_at, jobs(name, color, color_dark)";
@@ -498,7 +499,8 @@ export async function render(root) {
     }
     const serverRows = rows.filter((row) => row.server === selectedServer);
     if (!accounts.length) {
-      list.innerHTML = `<p class="empty">계정이 없습니다. 계정 추가로 본계정, 부계정처럼 먼저 만들어 주세요.</p>`;
+      // 처음 온 사람은 계정 → 캐릭터를 따로 만들지 않고 한 창에서 같이 만든다(2026-12-09 사용자 요청, js/quick-start.js).
+      list.innerHTML = `<div class="qs-empty ym-glass"><button type="button" class="qc-add-char is-big" data-quick-start aria-label="계정·캐릭터 만들기"><i aria-hidden="true"></i></button><div><b>아직 캐릭터가 없어요</b><small>+ 를 눌러 계정과 캐릭터를 한 번에 만들어 보세요.</small></div></div>`;
       return;
     }
     const filtered = filterRows(serverRows, {
@@ -810,6 +812,11 @@ export async function render(root) {
     const openServerButton = event.target.closest("[data-open-server]");
     if (openServerButton) openServer(openServerButton.dataset.openServer);
     if (event.target.closest("[data-servers]")) paintGate();
+    if (event.target.closest("[data-quick-start]")) {
+      sfx("tick");
+      void openQuickStart({ onDone: () => void loadCharacters() });
+      return;
+    }
     if (event.target.closest("[data-add-account]")) {
       accountForm.hidden = false;
       accountForm.dataset.editingId = "";
