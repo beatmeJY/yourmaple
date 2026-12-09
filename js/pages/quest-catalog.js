@@ -566,17 +566,18 @@ function questCard(q, index, checkable = false, chips = null) {
   const more = Math.max(0, (q.reward_count ?? 0) - (q.rewards?.length ?? 0));
   const pills = [q.reward_exp ? `<span class="qc-pill is-exp">EXP ${escapeHtml(formatCount(q.reward_exp))}</span>` : "", q.reward_meso ? `<span class="qc-pill is-meso">${escapeHtml(formatCount(q.reward_meso))} 메소</span>` : ""].join("");
   // 보상 아이템은 3개까지 그림, 넘치면 "…"(마우스를 올리면 나머지 이름). 2026-12-09 사용자 요청.
+  // 2개 이상 주는 아이템은 그림 귀퉁이에 ×개수, 보상 묶음 앞에 "보상" 꼬리표(조건과 색으로 구분). 2026-12-10 사용자 요청.
   const rewardName = x => `${x.n ?? "아이템"}${x.c > 1 ? ` ×${x.c}` : ""}`;
   const shownItems = (q.rewards ?? []).slice(0, 3), restItems = (q.rewards ?? []).slice(3);
   const restTip = [...restItems.map(rewardName), more ? `외 ${formatCount(more)}개` : ""].filter(Boolean).join(", ");
-  const items = shownItems.map(x => `<span class="qc-face"${rewardTipAttrs(x)} aria-label="${escapeHtml(rewardName(x))}">${apiImage("item", x.i, x.v, "qc-entry-image", 28) || initial(x.n)}</span>`).join("")
+  const items = shownItems.map(x => `<span class="qc-face"${rewardTipAttrs(x)} aria-label="${escapeHtml(rewardName(x))}">${apiImage("item", x.i, x.v, "qc-entry-image", 28) || initial(x.n)}${x.c > 1 ? `<b>×${escapeHtml(formatCount(x.c))}</b>` : ""}</span>`).join("")
     + (restTip ? `<span class="qc-face is-more" title="${escapeHtml(restTip)}" aria-label="보상 더: ${escapeHtml(restTip)}">…</span>` : "");
   const done = checkable && q.done;
   return `<div class="qc-cell${checkable && !chips ? " has-check" : ""}${chips ? " has-chips" : ""}${done ? " is-done" : ""}${q.ok === false ? " is-other-job" : ""}" style="--i:${Math.min(index, 16)}"><a class="qc-card ym-glass" href="${questHref(q)}">
     <span class="qc-card-top"><span class="qc-lv">${escapeHtml(levelText(q))}</span>${npcTag(q.start_npc)}${regionHtml(q)}${q.chain ? `<span class="qc-chain-mark" title="이어지는 퀘스트가 있어요" aria-label="연속 퀘스트">연속</span>` : ""}${q.ok === false ? `<span class="qc-other-job" title="고른 캐릭터의 직업으로는 깰 수 없어요">다른 직업</span>` : ""}</span>
     <h2 title="${escapeHtml(q.name)}">${escapeHtml(q.name)}</h2><span class="qc-card-break" aria-hidden="true"></span>
     ${jobs ? `<span class="qc-card-jobs" title="${escapeHtml(jobs)} 전용">${escapeHtml(jobs)} 전용</span>` : ""}
-    <span class="qc-card-foot"><span class="qc-card-pills">${pills || `<span class="qc-pill">보상 수치 미제공</span>`}</span>${items ? `<span class="qc-card-faces">${items}</span>` : ""}</span>
+    <span class="qc-card-foot has-tag"><span class="qc-goal-tag is-reward" aria-hidden="true">보상</span><span class="qc-card-pills">${pills || `<span class="qc-pill">보상 수치 미제공</span>`}</span>${items ? `<span class="qc-card-faces">${items}</span>` : ""}</span>
     ${conditionFaces(q)}
   </a>${chips ? charChips(q, chips) : checkable ? checkButton(q, done) : ""}</div>`;
 }

@@ -19543,3 +19543,15 @@ input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled), input
 .rt-head.is-mob .rt-title em { color: var(--danger); }
 @media (max-width: 760px) { .qc-cell:not(.qc-chain-cell) .qc-card-goal.is-faces { margin-right: 6px; } }
 @media (prefers-reduced-motion: reduce) { .qc-gface { transition: none; } }
+
+/* 퀘스트 줄 조건·보상 구분(2026-12-10 사용자 요청): 조건은 주황 테두리 묶음, 보상은 초록 테두리 묶음에 "보상" 꼬리표.
+   2개 이상 주는 보상 아이템은 귀퉁이에 ×개수. 깬 퀘스트도 조건·보상은 흐리게 하지 않고 그대로 보인다. */
+.qc-card-goal.is-faces, .qc-card-foot.has-tag { padding: 3px 7px 3px 4px; border-radius: 999px; }
+.qc-card-goal.is-faces { background: hsl(25 90% 55% / .06); box-shadow: inset 0 0 0 1px hsl(25 90% 60% / .24); }
+.qc-card-foot.has-tag { background: hsl(140 55% 50% / .06); box-shadow: inset 0 0 0 1px hsl(140 55% 55% / .24); }
+.qc-goal-tag.is-reward { color: hsl(140 60% 72%); background: hsl(140 60% 50% / .14); border-color: hsl(140 60% 55% / .35); }
+.qc-cell:not(.qc-chain-cell) .qc-card-foot.has-tag { flex: 0 1 auto; max-width: 290px; margin-left: auto; padding-right: 9px; }
+.qc-cell:not(.qc-chain-cell) .qc-card-goal.is-faces { margin-right: 10px; padding-right: 9px; }
+.qc-face { position: relative; overflow: visible; }
+.qc-face > b { position: absolute; right: -5px; bottom: -3px; min-width: 15px; padding: 0 3px; border-radius: 999px; background: hsl(140 60% 58%); color: #08200f; font-size: 9.5px; font-weight: 900; line-height: 13px; text-align: center; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 1.5px var(--bg-raised); white-space: nowrap; }
+.qc-cell.is-done .qc-card-foot, .qc-cell.is-done .qc-card-goal { opacity: 1; }

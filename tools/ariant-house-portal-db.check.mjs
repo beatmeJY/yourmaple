@@ -1,0 +1,27 @@
+// sql/107 검사(PGlite): 아리안트마을에 허름한 빈집 히든 포탈이 한 번만 더해지고 이력이 남는지.
+process.on("uncaughtException", error => { console.error(error.stack); process.exit(1); });
+import fs from "node:fs";
+import assert from "node:assert/strict";
+const { PGlite } = await import(process.env.PGLITE_MODULE || "@electric-sql/pglite");
+const db = new PGlite();
+await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;create schema catalog_import_private;
+create table catalog_import_private.completed_migrations(name text primary key);
+create table public.catalog_monsters(id uuid primary key default gen_random_uuid(),name text not null,level integer,hp bigint,exp bigint,source_id text unique,image_url text,image_link_monster_id uuid,deleted_at timestamptz);
+create table public.catalog_items(id uuid primary key default gen_random_uuid(),name text not null,source_id text unique,image_url text);
+alter table public.catalog_monsters enable row level security;create policy catalog_read on public.catalog_monsters for select to anon,authenticated using(deleted_at is null);
+alter table public.catalog_items enable row level security;create policy catalog_read on public.catalog_items for select to anon,authenticated using(true);
+grant select on public.catalog_monsters,public.catalog_items to anon,authenticated;
+create table public.catalog_changes(id bigint generated always as identity primary key,entity_type text not null,entity_id uuid not null,entity_name text not null,operation text not null,changes jsonb not null,release_label text,changed_at timestamptz default now());
+create table public.catalog_revision(singleton boolean primary key,revision bigint,updated_at timestamptz);insert into public.catalog_revision values(true,1,now());
+grant select on public.catalog_revision to anon,authenticated;
+create function public.can_review_catalog() returns boolean language sql stable as $$ select false $$;`);
+await db.exec(fs.readFileSync("sql/076_catalog_maps.sql", "utf8"));
+await db.exec(fs.readFileSync("sql/076_catalog_maps.sql", "utf8"));
+await db.exec(`insert into public.catalog_maps(source_id,name,portals) values(260000200,'아리안트마을','[{"n":"portal1","t":2,"v":true,"x":-914,"y":273,"to":260000000,"tp":"house00"}]'),(260000201,'허름한 빈집','[]')`);
+const sql = fs.readFileSync("sql/107_ariant_shabby_house_portal.sql", "utf8");
+await db.exec(sql); await db.exec(sql);
+const [r] = (await db.query("select portals from catalog_maps where source_id=260000200")).rows;
+assert.equal(r.portals.length, 2);
+assert.deepEqual(r.portals[1], { n: "hiden00", t: 8, v: true, h: true, c: true, x: 1734, y: 284, to: 260000201, tp: "out00" });
+assert.equal((await db.query("select count(*)::int n from catalog_changes")).rows[0].n, 1);
+console.log("sql/107 허름한 빈집 포탈 검사 통과");
