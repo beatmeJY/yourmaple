@@ -1,7 +1,7 @@
 // 퀘스트 정보(2026-11-23 사용자 요청, sql/077): 수집한 퀘스트 목록·상세. 완료 조건·보상의 아이템·몬스터는 우리 도감과,
 // 시작·완료 맵은 맵 정보와, 선행·다음 퀘스트는 서로 잇는다. 이름·레벨·보상 수치가 틀리면 관리자가 "퀘스트 수정"으로 고친다.
 // 예전 개인 퀘스트 기록 화면(js/pages/quests.js)은 "my-quests"(숨김)로 남겨 두었다.
-import { openQuickStart } from "../quick-start.js";
+import { openLevelEditor, openQuickStart } from "../quick-start.js";
 import { canReviewCatalog } from "../catalog-review.js";
 import { catalogError } from "../catalog.js";
 import { catalogRpc, clearCatalogCache } from "../catalog-api.js";
@@ -83,19 +83,20 @@ const busyQuest = (busy, sid) => [...busy].some(k => k.endsWith(`:${sid}`));
 // 이 퀘스트를 받을 수 있는 내 캐릭터(레벨이 최소~최대 안, 직업이 맞음). 레벨을 모르면 뺀다.
 const eligible = (q, list) => list.filter(c => c.level != null && (q.min_level == null || c.level >= q.min_level) && (q.max_level == null || c.level <= q.max_level) && questForJob(q, c.questIds));
 // 줄 오른쪽 캐릭터 칩: 누르면 그 캐릭터의 깬 체크를 켜고 끈다(2026-12-07 사용자 요청).
-// 2026-12-09 사용자 결정: 레벨 높은 순, 깬 캐릭터는 숨김, 8칸이 넘으면 7개 + 더보기(펼치면 나머지·깬 캐릭터도 보여 취소 가능).
-const CHIP_SHOW = 7;
+// 2026-12-09 사용자 결정: 레벨 높은 순, 깬 캐릭터는 숨김, 5명까지 보이고 넘으면 5명 + 더보기(펼치면 나머지·깬 캐릭터도 보여 취소 가능).
+const CHIP_SHOW = 5;
 const openChips = new Set();   // 더보기로 펼친 퀘스트 번호
 const recentDone = new Set();  // 이 화면에서 방금 체크한 "캐릭터id:퀘스트번호"(다시 그려도 그 자리에 남겨 바로 취소할 수 있게)
 function charChips(q, ctx) {
   if (ctx.empty) return `<div class="qc-cchips"><button type="button" class="qc-add-char" data-quest-quickstart aria-label="캐릭터 만들기" title="캐릭터 만들기"><i aria-hidden="true"></i></button></div>`;
   const sid = String(q.source_id), num = Number(q.source_id);
   const list = eligible(q, ctx.characters).sort((a, b) => (b.level ?? 0) - (a.level ?? 0) || String(a.name).localeCompare(String(b.name), "ko"));
-  if (!list.length) return `<div class="qc-cchips"><span class="qc-cchips-none">받을 캐릭터 없음</span></div>`;
+  // 받을 수 있는 캐릭터가 없으면 레벨 조정 + 캐릭터 더 등록 버튼(2026-12-09 사용자 요청).
+  if (!list.length) return `<div class="qc-cchips"><button type="button" class="qc-level-fix" data-quest-levels data-min="${q.min_level ?? ""}" data-max="${q.max_level ?? ""}" data-name="${escapeHtml(q.name)}" title="내 캐릭터 레벨 고치기">Lv 조정</button><button type="button" class="qc-add-char" data-quest-quickstart aria-label="캐릭터 더 등록" title="캐릭터 더 등록"><i aria-hidden="true"></i></button></div>`;
   const isDone = c => ctx.sets.get(c.id)?.has(num) ?? false;
   const shownList = list.filter(c => !isDone(c) || recentDone.has(`${c.id}:${sid}`));
   const past = list.filter(c => isDone(c) && !recentDone.has(`${c.id}:${sid}`));
-  const cut = shownList.length > CHIP_SHOW + 1 ? CHIP_SHOW : shownList.length;
+  const cut = Math.min(shownList.length, CHIP_SHOW);
   const chip = (c, extra) => {
     const done = isDone(c);
     return `<button type="button" class="qc-cchip${done ? " is-done" : ""}${extra ? " is-extra" : ""}" data-quest-check="${escapeHtml(sid)}" data-char="${escapeHtml(c.id)}" aria-pressed="${done}" aria-label="${escapeHtml(c.name)} ${escapeHtml(q.name)} ${done ? "깬 것 취소" : "깼어요"}" title="${escapeHtml(c.name)}${c.level != null ? ` · Lv.${escapeHtml(formatCount(c.level))}` : ""}" style="${jobStyle(jobRecord(c))}"${ctx.busy.has(`${c.id}:${sid}`) ? ` aria-busy="true"` : ""}><span class="qc-cchip-face">${charFace(c)}</span><span class="qc-cchip-name">${escapeHtml(c.name)}</span><span class="qc-cchip-box" aria-hidden="true">${CHECK_SVG}</span></button>`;
@@ -426,6 +427,13 @@ export async function render(root) {
   root.addEventListener("click", event => {
     const check = event.target.closest("[data-quest-check]");
     if (check) { event.preventDefault(); void toggle(check); return; }
+    const levelFix = event.target.closest("[data-quest-levels]");
+    if (levelFix) {
+      const num = v => v === "" || v == null ? null : Number(v);
+      sfx("tick");
+      openLevelEditor(characters, { need: { min: num(levelFix.dataset.min), max: num(levelFix.dataset.max), name: levelFix.dataset.name }, onDone: () => void refreshCharacters() });
+      return;
+    }
     if (event.target.closest("[data-quest-quickstart]")) { event.preventDefault(); sfx("tick"); void openQuickStart({ onDone: () => void refreshCharacters() }); return; }
     const chipMore = event.target.closest("[data-chip-more]");
     if (chipMore) {
