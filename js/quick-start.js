@@ -91,14 +91,45 @@ export async function openQuickStart({ onDone } = {}) {
   const status = dialog.querySelector("[data-qs-status]");
 
   const rowHtml = () => `<li class="qs-row"><input class="qs-name" data-qs-name maxlength="30" placeholder="캐릭터 이름" autocomplete="off" aria-label="캐릭터 이름" /><input class="qs-level" data-qs-level type="number" inputmode="numeric" min="1" max="200" placeholder="레벨" aria-label="레벨" /><select class="qs-job" data-qs-job aria-label="직업">${options}</select></li>`;
-  const accountHtml = (name, index) => `<section class="qs-account ym-glass" style="--i:${index}"><label class="qs-account-name"><span>계정</span><input data-qs-account maxlength="30" value="${escapeHtml(name)}" placeholder="계정 이름" aria-label="계정 이름" /></label><ol class="qs-rows">${rowHtml()}</ol><small class="qs-count" data-qs-count>${used.get(name) ?? 0} / 6${used.get(name) ? " · 있는 계정" : ""}</small></section>`;
+  // 계정 칸: 이미 있는 계정은 작은 버튼으로 고르고(2026-12-09 사용자 요청), "+ 새 계정"을 고르면 이름을 쓴다.
+  const pickHtml = name => accountList.length ? `<div class="qs-acc-pick" data-qs-pick-row role="radiogroup" aria-label="넣을 계정"><button type="button" class="qs-acc-chip is-new${accountNames.has(name) ? "" : " is-on"}" data-qs-pick="" role="radio" aria-checked="${!accountNames.has(name)}"><b>+ 새 계정</b></button>${accountList.map(a => {
+    const n = used.get(a.name) ?? 0, full = n >= ACCOUNT_LIMIT;
+    return `<button type="button" class="qs-acc-chip${a.name === name ? " is-on" : ""}" data-qs-pick="${escapeHtml(a.name)}" role="radio" aria-checked="${a.name === name}"${full ? " disabled" : ""} title="${escapeHtml(a.name)} · ${n}/${ACCOUNT_LIMIT}${full ? " · 자리 없음" : ""}"><b>${escapeHtml(a.name)}</b><small>${n}/${ACCOUNT_LIMIT}</small></button>`;
+  }).join("")}</div>` : "";
+  const accountHtml = (name, index) => {
+    const isOld = accountNames.has(name);
+    const newName = isOld ? nextNewName() : name;
+    return `<section class="qs-account ym-glass${isOld ? " is-existing" : " is-new"}" style="--i:${index}" data-new-name="${escapeHtml(newName)}">${pickHtml(name)}<label class="qs-account-name"><span>${isOld ? "계정" : "새 계정"}</span><input data-qs-account maxlength="30" value="${escapeHtml(name)}" placeholder="새 계정 이름" aria-label="계정 이름" /></label><ol class="qs-rows">${rowHtml()}</ol><small class="qs-count" data-qs-count>${used.get(name) ?? 0} / 6${used.get(name) ? " · 있는 계정" : ""}</small></section>`;
+  };
+  // 아직 없는 계정 이름(본계정 → 부계정 → 계정 n)
+  const nextNewName = () => {
+    const taken = new Set([...accountNames, ...[...box.querySelectorAll("[data-qs-account]")].map(i => i.value.trim()), ...[...box.querySelectorAll("[data-new-name]")].map(el => el.dataset.newName)]);
+    for (const c of ["본계정", "부계정"]) if (!taken.has(c)) return c;
+    let k = accountNames.size + 1;
+    while (taken.has(`계정 ${k}`)) k += 1;
+    return `계정 ${k}`;
+  };
   const addAccount = () => {
     const n = box.children.length;
     if (n >= MAX_ACCOUNTS) return;
-    let name = n === 0 ? firstName : `계정 ${accountNames.size + n + (roomy ? 0 : 1)}`;
-    if (n === 1 && !accountNames.size) name = "부계정";
-    while (n > 0 && accountNames.has(name)) name = `계정 ${Number(name.replace(/\D/g, "") || accountNames.size) + 1}`;
-    box.insertAdjacentHTML("beforeend", accountHtml(name, n));
+    box.insertAdjacentHTML("beforeend", accountHtml(n === 0 ? firstName : nextNewName(), n));
+  };
+  // 계정 버튼 고르기: 있는 계정이면 이름 칸을 숨기고, 새 계정이면 이름 칸을 보인다.
+  const pickAccount = button => {
+    const account = button.closest(".qs-account");
+    const input = account.querySelector("[data-qs-account]");
+    const name = button.dataset.qsPick;
+    if (!name && account.classList.contains("is-new")) { input.focus(); return; }
+    if (account.classList.contains("is-new") && input.value.trim() && !accountNames.has(input.value.trim())) account.dataset.newName = input.value.trim();
+    input.value = name || account.dataset.newName || nextNewName();
+    account.classList.toggle("is-existing", !!name);
+    account.classList.toggle("is-new", !name);
+    account.querySelector(".qs-account-name span").textContent = name ? "계정" : "새 계정";
+    account.querySelectorAll("[data-qs-pick]").forEach(b => { const on = b === button; b.classList.toggle("is-on", on); b.setAttribute("aria-checked", on); });
+    button.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest", inline: "nearest" });
+    sfx("tick");
+    grow();
+    if (!name) { input.focus(); input.select(); } else account.querySelector("[data-qs-name]")?.focus();
   };
   // 마지막 칸에 이름이 들어가면 빈 칸을 하나 더, 마지막 계정에 캐릭터가 생기면 빈 계정을 하나 더 붙인다.
   const grow = () => {
@@ -123,6 +154,19 @@ export async function openQuickStart({ onDone } = {}) {
   const close = () => { dialog.close(); };
   dialog.addEventListener("close", () => dialog.remove());
   dialog.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", close));
+  box.addEventListener("click", event => { const b = event.target.closest("[data-qs-pick]"); if (b && !b.disabled) pickAccount(b); });
+  // 계정 버튼 줄: 세로 휠도 가로로 부드럽게 넘긴다.
+  box.addEventListener("wheel", event => {
+    const row = event.target.closest("[data-qs-pick-row]");
+    if (!row || row.scrollWidth <= row.clientWidth || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+    event.preventDefault();
+    row.scrollBy({ left: event.deltaY, behavior: "smooth" });
+  }, { passive: false });
+  // 버튼 줄 양끝 흐림: 더 넘길 쪽만 흐리게
+  const edge = row => { row.classList.toggle("can-left", row.scrollLeft > 2); row.classList.toggle("can-right", row.scrollLeft + row.clientWidth < row.scrollWidth - 2); };
+  box.addEventListener("scroll", event => { if (event.target.matches?.("[data-qs-pick-row]")) edge(event.target); }, true);
+  const edges = () => box.querySelectorAll("[data-qs-pick-row]").forEach(edge);
+  new MutationObserver(edges).observe(box, { childList: true });
   dialog.addEventListener("input", event => { if (event.target.matches("[data-qs-name], [data-qs-account]")) grow(); status.textContent = ""; dialog.querySelectorAll(".is-invalid").forEach(el => el.classList.remove("is-invalid")); });
 
   dialog.querySelector("form").addEventListener("submit", async event => {
@@ -175,6 +219,8 @@ export async function openQuickStart({ onDone } = {}) {
   });
 
   dialog.showModal();
+  edges();
+  box.querySelector(".qs-acc-chip.is-on")?.scrollIntoView({ block: "nearest", inline: "center" });
   box.querySelector("[data-qs-name]")?.focus();
 }
 
