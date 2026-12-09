@@ -1,0 +1,38 @@
+// sql/111 검사(PGlite): 퀘스트 조건·보상 아이템 추가 — 두 번 실행해도 같은 수, 설명·분류·장비 옵션이 정규화 칸에 들어가는지.
+import fs from 'node:fs'; import assert from 'node:assert/strict';
+const {PGlite}=await import(process.env.PGLITE_MODULE || '@electric-sql/pglite');
+const db=new PGlite();
+const slice=(file,from,to)=>{const s=fs.readFileSync(file,'utf8');const a=s.indexOf(from),b=to?s.indexOf(to,a):s.length;assert(a>=0&&b>a,`${file} 자르기`);return s.slice(a,b);};
+await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;create schema catalog_import_private;create schema catalog_review_private;`);
+await db.exec(slice('sql/038_shared_game_catalog.sql','create table if not exists public.catalog_monsters','-- 공용 도감은 비로그인'));
+// 038 의 옛 옵션 검사를 061 판(HP/MP 증가율 포함)으로 바꾼다.
+await db.exec(slice('sql/061_catalog_item_level_up_count.sql','create or replace function public.valid_item_options','revoke all on function public.valid_item_options'));
+await db.exec(`alter table catalog_items add column if not exists source_data jsonb not null default '{}'::jsonb;`);
+await db.exec(slice('sql/044_normalize_catalog_items.sql','alter table public.catalog_items','do $$ declare t text;'));
+await db.exec(slice('sql/062_catalog_attack_speed_review.sql','create or replace function catalog_review_private.valid_speed_label','create or replace function catalog_review_private.effects_with_speed'));
+await db.exec(`create table catalog_changes(id bigint generated always as identity primary key,entity_type text,entity_id uuid,entity_name text,operation text,changes jsonb,release_label text,changed_at timestamptz default now());
+create table catalog_revision(singleton boolean,revision bigint,updated_at timestamptz);insert into catalog_revision values(true,1,now());
+create table catalog_import_private.change_backups(change_id bigint,table_name text,old_row jsonb,new_row jsonb);`);
+await db.exec(slice('sql/061_catalog_item_level_up_count.sql','create or replace function public.record_catalog_change()','revoke all on function public.record_catalog_change()'));
+await db.exec(slice('sql/062_catalog_attack_speed_review.sql','create or replace function public.catalog_item_columns()','create or replace function public.catalog_review_save'));
+await db.exec(slice('sql/049_catalog_source_scrub.sql','create or replace function public.catalog_item_relations()','revoke all on function public.catalog_item_columns()'));
+await db.exec(`create trigger catalog_item_columns before insert or update of base_options,requirements,source_data,source on catalog_items for each row execute function catalog_item_columns();
+create trigger catalog_item_relations after insert or update of base_options,requirements,source_data,source on catalog_items for each row execute function catalog_item_relations();`);
+for(const t of ['catalog_items','catalog_item_stats']) await db.exec(`create trigger catalog_change_log after insert or update or delete on ${t} for each row execute function record_catalog_change()`);
+await db.exec(`create table if not exists catalog_import_private.completed_migrations(name text primary key, applied_at timestamptz default now());`);
+const q=async(sql,params)=>(await db.query(sql,params)).rows;
+const one=async(sql,params)=>(await q(sql,params))[0];
+const sql=fs.readFileSync('sql/111_add_quest_items.sql','utf8');
+const want=JSON.parse(sql.match(/\$i\$([\s\S]*?)\$i\$/)[1]);
+await db.exec(sql); await db.exec(sql);
+const count=(await q("select count(*)::int n from catalog_items where source='collected'"))[0].n;
+assert.equal(count,want.length,'두 번 실행해도 '+want.length+'개');
+const doll=(await q("select name,category,description,middle_category,subcategory from catalog_items where source_id='4031161'"))[0];
+assert.equal(doll.name,'오래된 나사'); assert.equal(doll.category,'Etc'); assert.equal(doll.subcategory,'Quest Item'); assert.ok(doll.description?.includes('나사'),'설명 칸');
+const eq=(await q("select base_options,required_level,subcategory from catalog_items where source_id='1032075'"))[0];
+assert.equal(eq.required_level,45); assert.deepEqual(eq.base_options,{str:1,dex:1,int:1,luk:1,remaining_upgrades:4});
+const stats=await q("select s.stat_key from catalog_item_stats s join catalog_items i on i.id=s.item_id where i.source_id='1032075'");
+assert.ok(stats.length>=4,'장비 옵션 관계표');
+assert.equal((await q("select count(*)::int n from catalog_changes"))[0].n,want.length,'추가 이력 아이템마다 1건');
+assert.equal((await q("select 1 from catalog_import_private.completed_migrations where name='111_add_quest_items'")).length,1);
+console.log('sql/111 퀘스트 아이템',want.length,'개 검사 통과');
