@@ -67,6 +67,21 @@ function place(anchor) {
   tip.classList.toggle("is-below", below);
 }
 
+// 잡을 몬스터(퀘스트 완료 조건, 2026-12-09): 번호로 공용 도감을 찾아 레벨·HP·EXP 를 보인다.
+const monsterCache = new Map();
+function loadMonster(sid) {
+  if (!monsterCache.has(sid)) monsterCache.set(sid, catalogRpc("catalog_search_monsters", { p_query: String(sid), p_page: 0 })
+    .then(out => (out.data?.rows ?? []).find(row => String(row.source_id) === String(sid)) ?? null).catch(() => null));
+  return monsterCache.get(sid);
+}
+function monsterHtml(m) {
+  if (!m) return `<p class="rt-note">도감에 없는 몬스터예요.</p>`;
+  const rows = [["레벨", m.level != null ? `Lv.${formatCount(m.level)}` : ""], ["HP", m.hp != null ? formatCount(m.hp) : ""], ["EXP", m.exp != null ? formatCount(m.exp) : ""], ["필요 명중", m.required_accuracy != null ? formatCount(m.required_accuracy) : ""]]
+    .filter(([, v]) => v).map(([k, v]) => `<li><span>${k}</span><b>${escapeHtml(v)}</b></li>`).join("");
+  const weak = m.weak_elements ? `<p class="rt-meta"><span>약점 ${escapeHtml(m.weak_elements)}</span></p>` : "";
+  return (rows ? `<ul class="rt-opts">${rows}</ul>` : "") + weak || `<p class="rt-note">자세한 정보가 없어요.</p>`;
+}
+
 let conditionsOf = null; // 퀘스트 번호 → Promise<html> (화면이 넘겨준다)
 
 function showConditions(anchor) {
@@ -97,6 +112,21 @@ function show(anchor) {
     place(anchor);
     return;
   }
+  if (anchor.dataset.monTip) {
+    const { monTip: mid, monName: mname = "", monCount: mcount = "1" } = anchor.dataset;
+    const mart = anchor.querySelector("img")?.getAttribute("src") || "";
+    tip.innerHTML = `<div class="rt-head is-mob"><span class="rt-art">${mart ? catalogImage(mart, "", 40) : ""}</span><span class="rt-title"><b>${escapeHtml(mname || `몬스터 ${mid}`)}</b><em>${escapeHtml(formatCount(mcount))}마리</em><small>잡아야 할 몬스터</small></span></div><div class="rt-body" data-rt-body><p class="rt-note is-loading">불러오는 중…</p></div>`;
+    anchor.setAttribute("aria-describedby", "reward-tip");
+    tip.classList.add("is-on");
+    place(anchor);
+    const my = ++loadId;
+    void loadMonster(mid).then(m => {
+      if (my !== loadId || current !== anchor || !tip) return;
+      tip.querySelector("[data-rt-body]").innerHTML = monsterHtml(m);
+      place(anchor);
+    });
+    return;
+  }
   const { rewardTip: sid, rewardUuid: uuid, rewardName: name = "", rewardCount: count = "1", rewardImage: image = "", rewardNote: note = "" } = anchor.dataset;
   const art = anchor.querySelector("img")?.getAttribute("src") || image;
   tip.innerHTML = `<div class="rt-head"><span class="rt-art">${art ? catalogImage(art, "", 40) : ""}</span><span class="rt-title"><b>${escapeHtml(name || `아이템 ${sid}`)}</b>${Number(count) > 1 ? `<em>×${escapeHtml(formatCount(count))}</em>` : ""}${note ? `<small>${escapeHtml(note)}</small>` : ""}</span></div><div class="rt-body" data-rt-body><p class="rt-note is-loading">정보를 불러오는 중…</p></div>`;
@@ -125,19 +155,19 @@ export function mountRewardTips(root, { conditions = null } = {}) {
   if (conditions) conditionsOf = conditions;
   root.addEventListener("pointerover", event => {
     if (event.pointerType !== "mouse") return;
-    const anchor = event.target.closest?.("[data-reward-tip], [data-cond-tip]");
+    const anchor = event.target.closest?.("[data-reward-tip], [data-cond-tip], [data-mon-tip]");
     if (!anchor || anchor === current) return;
     clearTimeout(showTimer);
     showTimer = setTimeout(() => { if (anchor.isConnected && anchor.matches(":hover")) show(anchor); }, 120);
   });
   root.addEventListener("pointerout", event => {
-    const anchor = event.target.closest?.("[data-reward-tip], [data-cond-tip]");
+    const anchor = event.target.closest?.("[data-reward-tip], [data-cond-tip], [data-mon-tip]");
     if (!anchor || anchor.contains(event.relatedTarget)) return;
     clearTimeout(showTimer);
     if (anchor === current) hide();
   });
-  root.addEventListener("focusin", event => { const anchor = event.target.closest?.("[data-reward-tip], [data-cond-tip]"); if (anchor && anchor.matches(":focus-visible")) show(anchor); });
-  root.addEventListener("focusout", event => { if (event.target.closest?.("[data-reward-tip], [data-cond-tip]") === current) hide(); });
+  root.addEventListener("focusin", event => { const anchor = event.target.closest?.("[data-reward-tip], [data-cond-tip], [data-mon-tip]"); if (anchor && anchor.matches(":focus-visible")) show(anchor); });
+  root.addEventListener("focusout", event => { if (event.target.closest?.("[data-reward-tip], [data-cond-tip], [data-mon-tip]") === current) hide(); });
   root.addEventListener("pointerdown", hide);
 }
 // 스크롤·화면 이동·Esc 때는 닫는다(창은 body 에 하나뿐이라 한 번만 단다).

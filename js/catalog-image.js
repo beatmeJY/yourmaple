@@ -32,6 +32,13 @@ export function mountCatalogImageFallback(root) {
       image.src = alts[0];
       return;
     }
+    // 공개 그림 서버가 한꺼번에 많이 부르면 잠깐 503을 준다. data-retry 가 있으면 1.5초 뒤 그 주소로 한 번만 다시 부른다(NPC 그림, 2026-12-09).
+    if (image.dataset.retry) {
+      const again = image.dataset.retry;
+      delete image.dataset.retry;
+      setTimeout(() => { if (image.isConnected) image.src = again; }, 1500);
+      return;
+    }
     // 그래도 안 뜨면 관리자가 이어 둔 다른 몬스터 그림으로 한 번만 바꾼다(sql/070).
     const fallbackUrl = image.dataset.fallback;
     if (fallbackUrl) {

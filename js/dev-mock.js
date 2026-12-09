@@ -436,6 +436,8 @@ function mockReviewRows() {
   }
   return db.catalog_review_items;
 }
+// 헤네시스 NPC 자리(실제 수집 좌표, sql/102 흉내). 예전 가짜 DB 에도 채운다.
+const HENESYS_NPCS = [{"id":1012111,"x":4168,"y":484},{"id":2041017,"x":1134,"y":180},{"id":9010009,"x":5167,"y":-76},{"id":9000020,"x":2251,"y":357},{"id":1012000,"x":401,"y":304},{"id":2101018,"x":3539,"y":429},{"id":9010010,"x":3931,"y":473},{"id":1010100,"x":1475,"y":352},{"id":1012003,"x":3503,"y":151},{"id":1012106,"x":4149,"y":148},{"id":1012108,"x":4988,"y":-78},{"id":1012109,"x":2542,"y":365},{"id":9010002,"x":1905,"y":357},{"id":9010000,"x":3706,"y":166},{"id":1103001,"x":4965,"y":480},{"id":9000021,"x":3248,"y":232},{"id":1012100,"x":2800,"y":357}];
 function mockMaps() {
   const maps = rowsOf("catalog_maps");
   if (!maps.length) {
@@ -453,12 +455,27 @@ function mockMaps() {
       270000100: { render: {"v":"gms/92"}, minimap: null, portals: [{"n":"portal1","x":2003,"y":490,"to":100000000,"t":2,"v":true,"tp":"portal4"}], spawns: [] },
     };
     for (const [id, source_id, name, street_name, name_source, monsters] of sample) {
-      maps.push({ id, source_id, name, street_name, name_en: null, street_name_en: null, name_source, in_old_version: true, updated_at: iso(-5), ...detail[source_id] });
+      maps.push({ id, source_id, name, street_name, name_en: null, street_name_en: null, name_source, in_old_version: true, updated_at: iso(-5), npcs: [], ...detail[source_id] });
       rowsOf("catalog_map_monsters").push(...monsters.map(([monster_id, max_count]) => ({ map_id: id, monster_id, source: "collected", max_count })));
     }
     save();
   }
+  const henesys = maps.find(m => m.source_id === 100000000);
+  if (henesys && !henesys.npcs?.length) { henesys.npcs = HENESYS_NPCS; save(); }
   return maps;
+}
+// NPC 표(sql/102 흉내): 헤네시스 실제 NPC 이름·그림 버전 + 연습용 퀘스트의 NPC.
+function mockNpcs() {
+  const npcs = rowsOf("catalog_npcs");
+  if (!npcs.length) {
+    const sample = {"1012111":["브루스","gms/62"],"2041017":["쿠커스","gms/92"],"9010009":["듀이","gms/92"],"9000020":["스피넬","gms/92"],"1012000":["빅토리아 중형택시","gms/62"],"2101018":["세자르","gms/62"],"9010010":["카산드라","gms/92"],"1010100":["리나","gms/62"],"1012003":["장로 스탄","gms/62"],"1012106":["밍밍부인","gms/62"],"1012108":["카밀라","gms/62"],"1012109":["제이","gms/62"],"9010002":["로아","gms/62"],"9010000":["메이플 운영자","gms/92"],"1103001":["로카","gms/92"],"9000021":["가가","gms/92"],"1012100":["헬레나","gms/62"],"1012101":["마야","gms/62"],"1101000":["키넌","gms/62"],"1032001":["그렌델","gms/62"],"2012000":["루디","gms/62"]};
+    for (const [id, [name, v]] of Object.entries(sample)) npcs.push({ id: crypto.randomUUID(), source_id: Number(id), name, image_v: v, name_source: "collected", updated_at: iso(-5) });
+    save();
+  }
+  return npcs;
+}
+function npcQuests(id, side) {
+  return mockQuests().filter(q => !q.deleted_at && Number(q[side]?.id) === Number(id));
 }
 function mapMonsters(mapId) {
   const links = new Map(rowsOf("catalog_map_monsters").filter(l => l.map_id === mapId).map(l => [l.monster_id, l]));
@@ -662,7 +679,27 @@ const RPCS = {
     const portals=(map.portals??[]).flatMap(p=>{const t=maps.find(m=>m.source_id===p.to);return t?[{...p,to_name:t.name,to_street:t.street_name}]:[];});
     const spawns=(map.spawns??[]).flatMap(sp=>{const m=mons.find(x=>x.source_id===sp.m);return m?[{x:sp.x,y:sp.y,monster_id:m.id}]:[];});
     const {portals:_p,spawns:_s,minimap=null,render=null,...rest}=map;
-    return {map:{...rest,version:String(map.updated_at)},monsters:mapMonsters(map.id).all,minimap,render,portals,spawns,revision:1};
+    const book=new Map(mockNpcs().map(n=>[n.source_id,n]));
+    const npcs=(rest.npcs??[]).flatMap(e=>{const n=book.get(Number(e.id));return n?[{id:n.source_id,name:n.name,v:n.image_v,x:e.x,y:e.y,quests:npcQuests(n.source_id,"start_npc").length}]:[];});
+    delete rest.npcs;
+    return {map:{...rest,version:String(map.updated_at)},monsters:mapMonsters(map.id).all,minimap,render,portals,spawns,npcs,revision:1};
+  },
+  // NPC 정보(sql/102 흉내)
+  catalog_search_npcs({p_query="",p_page=0}={}) {
+    const norm=v=>String(v??"").replace(/\s+/g,"").toLowerCase(), q=norm(p_query), maps=mockMaps();
+    const placed=n=>maps.filter(m=>(m.npcs??[]).some(e=>Number(e.id)===n.source_id));
+    const rows=mockNpcs().map(n=>{const at=placed(n);const quests=new Set([...npcQuests(n.source_id,"start_npc"),...npcQuests(n.source_id,"end_npc")].map(x=>x.source_id));
+      return {source_id:n.source_id,name:n.name,v:n.image_v,name_source:n.name_source,map_count:at.length,quest_count:quests.size,first_map:at[0]?{source_id:at[0].source_id,name:at[0].name,street_name:at[0].street_name}:null,_maps:at};})
+      .filter(n=>!q||norm(n.name).includes(q)||String(n.source_id)===String(p_query).trim()||n._maps.some(m=>norm(m.name).includes(q)||norm(m.street_name).includes(q)))
+      .sort((a,b)=>(a.map_count===0)-(b.map_count===0)||(norm(b.name)===q)-(norm(a.name)===q)||a.name.localeCompare(b.name)||a.source_id-b.source_id);
+    return {rows:rows.slice(p_page*24,p_page*24+24).map(({_maps,...n})=>n),total:rows.length,revision:1};
+  },
+  catalog_npc_detail({p_source_id}={}) {
+    const n=mockNpcs().find(x=>x.source_id===Number(p_source_id));
+    if(!n)return null;
+    const maps=mockMaps().flatMap(m=>(m.npcs??[]).filter(e=>Number(e.id)===n.source_id).map(e=>({source_id:m.source_id,name:m.name,street_name:m.street_name,image_v:m.minimap?.v??m.render?.v??null,minimap:m.minimap??null,x:e.x,y:e.y})));
+    const q=side=>npcQuests(n.source_id,side).sort((a,b)=>(a.min_level??-1)-(b.min_level??-1)||a.name.localeCompare(b.name)).map(({source_id,name,min_level,region})=>({source_id,name,min_level,region}));
+    return {npc:{id:n.id,source_id:n.source_id,name:n.name,v:n.image_v,name_source:n.name_source,version:String(n.updated_at)},maps,start_quests:q("start_npc"),end_quests:q("end_npc"),revision:1};
   },
   catalog_monster_maps({p_monster_id}={}) {
     const ids=new Set(rowsOf("catalog_map_monsters").filter(l=>l.monster_id===p_monster_id).map(l=>l.map_id));
@@ -704,7 +741,7 @@ const RPCS = {
     const filtered=items.filter(i=>(!regions||regions.includes(i.region))&&(p_status==="all"||!["todo","done"].includes(p_status)||(p_status==="done"?i.doneN===i.n:i.doneN<i.n)))
       .sort((a,b)=>pos(a)-pos(b)||(a.first.min_level??999)-(b.first.min_level??999)||a.first.name.localeCompare(b.first.name));
     return {rows:filtered.slice(p_page*24,p_page*24+24).map(i=>{const t=i.first;const row={id:t.id,source_id:t.source_id,name:t.name,min_level:t.min_level,max_level:t.max_level,jobs:t.jobs,reward_exp:t.reward_exp,reward_meso:t.reward_meso,region:t.region,start_npc:t.start_npc,
-      condition_count:t.conditions.length,reward_count:t.reward_items.length,rewards:t.reward_items.slice(0,4),chain:t.prerequisites.length+t.next_quests.length>0,done:i.doneN===i.n,ok:i.ok};
+      condition_count:t.conditions.length,conditions:t.conditions.slice(0,6),reward_count:t.reward_items.length,rewards:t.reward_items.slice(0,4),chain:t.prerequisites.length+t.next_quests.length>0,done:i.doneN===i.n,ok:i.ok};
       if(!i.m)return row;const levels=i.list.map(x=>x.t.min_level).filter(v=>v!=null);const next=i.list.filter(x=>!x.done).sort((a,b)=>a.step-b.step||(a.t.min_level??999)-(b.t.min_level??999)||a.t.source_id-b.t.source_id)[0]?.t;
       return {...row,chain_root:i.key,chain_size:i.n,chain_done:i.doneN,chain_hits:i.hits,chain_hit_done:i.hitDone,chain_levels:[levels.length?Math.min(...levels):null,levels.length?Math.max(...levels):null],next:next?{source_id:next.source_id,name:next.name,min_level:next.min_level,region:next.region}:null};}),
       total:filtered.length,regions:regionCount,done_regions:doneCount,job_known:!!ids,
@@ -714,7 +751,7 @@ const RPCS = {
     const lv=Number(p_level)>=1?Number(p_level):null, live=mockQuests().filter(t=>!t.deleted_at), chains=mockQuestChains(live);
     const done=new Set(rowsOf("character_catalog_quests").filter(r=>p_character_id&&r.character_id===p_character_id).map(r=>Number(r.quest_source_id)));
     return live.filter(t=>chains.get(t.source_id)?.root===Number(p_root)).map(t=>({t,m:chains.get(t.source_id)})).sort((a,b)=>a.m.step-b.m.step||(a.t.min_level??999)-(b.t.min_level??999)||a.t.source_id-b.t.source_id)
-      .map(({t,m})=>({source_id:t.source_id,name:t.name,min_level:t.min_level,max_level:t.max_level,region:t.region,start_npc:t.start_npc,jobs:t.jobs,reward_exp:t.reward_exp,step:m.step,first:m.first===t.source_id,done:done.has(t.source_id),hit:mockQuestHit(t,p_query,lv),ok:questForJob(t,mockQuestJobIds(p_character_id))}));
+      .map(({t,m})=>({source_id:t.source_id,name:t.name,min_level:t.min_level,max_level:t.max_level,region:t.region,start_npc:t.start_npc,jobs:t.jobs,reward_exp:t.reward_exp,condition_count:t.conditions.length,conditions:t.conditions.slice(0,6),step:m.step,first:m.first===t.source_id,done:done.has(t.source_id),hit:mockQuestHit(t,p_query,lv),ok:questForJob(t,mockQuestJobIds(p_character_id))}));
   },
   catalog_quest_detail({p_id=null,p_source_id=null}={}) {
     const all=mockQuests().filter(x=>!x.deleted_at), t=all.find(x=>x.id===p_id||(p_source_id!=null&&x.source_id===Number(p_source_id)));

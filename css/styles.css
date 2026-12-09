@@ -19366,3 +19366,180 @@ input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled), input
 .pt-myo[aria-checked="true"] .pt-myo-face { filter: grayscale(0); opacity: 1; }
 @media(max-width: 600px) { .event-card { gap: 16px; padding: 22px 18px; } .event-card-art { width: 64px; height: 90px; } .event-card-art img { width: 64px; height: 80px; } .event-card h2 { font-size: 18px; } .event-tabs button { padding: 10px 12px; font-size: 13px; } }
 @media(prefers-reduced-motion: reduce) { .event-card { animation: none; } .event-card, .event-tabs button, .pt-myo-face { transition: none; } }
+
+/* ── 맵 위 NPC·이 맵의 NPC(2026-12-09, sql/102) ── */
+.map-npc { position: absolute; width: var(--npc-w, 26px); height: var(--npc-h, 34px); transform: translate(-50%, -100%); display: grid; place-items: end center; z-index: 1; text-decoration: none; color: inherit;
+  filter: drop-shadow(0 2px 3px rgba(0,0,0,.65)); animation: map-spawn-in .5s var(--spring) both; animation-delay: calc(var(--i, 0) * 22ms + .1s); transition: transform .2s var(--spring), filter .2s; }
+.map-npc-art { display: grid; place-items: end center; width: 100%; height: 100%; }
+.map-npc-art img { max-width: none; max-height: none; width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+.map-npc-art b { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--gold); color: #1a1206; font-size: 10px; }
+.map-npc::after { content: ""; position: absolute; min-width: 24px; min-height: 24px; width: 100%; height: 100%; bottom: 0; left: 50%; transform: translateX(-50%); }
+/* 게임처럼 발밑 이름표(검은 바탕·노란 글자). 평소엔 숨기고 올리거나 고르면 보인다. */
+.map-npc-name { position: absolute; top: calc(100% + 3px); left: 50%; transform: translate(-50%, -2px); padding: 1px 6px; border-radius: 4px; background: rgba(8, 6, 16, .82); border: 1px solid rgba(255, 229, 138, .25);
+  color: #ffe58a; font-size: 11px; font-weight: 700; line-height: 1.4; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .18s ease, transform .2s var(--spring); }
+.map-npc:hover, .map-npc:focus-visible, .map-npc.is-lit, .map-npc.is-picked { z-index: 4; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--gold) 85%, transparent)); }
+.map-npc:hover .map-npc-art, .map-npc:focus-visible .map-npc-art, .map-npc.is-lit .map-npc-art { transform: scale(1.3); transform-origin: 50% 100%; }
+.map-npc-art { transition: transform .2s var(--spring); }
+.map-npc:hover .map-npc-name, .map-npc:focus-visible .map-npc-name, .map-npc.is-lit .map-npc-name, .map-npc.is-picked .map-npc-name, .show-npc-names .map-npc-name { opacity: 1; transform: translate(-50%, 0); }
+.map-npc:focus-visible { outline: none; }
+.map-npc:focus-visible .map-npc-name { outline: 2px solid var(--gold); outline-offset: 1px; }
+/* NPC 정보에서 "맵에서 보기"로 왔을 때 발밑에 금빛 고리 */
+.map-npc.is-picked::before { content: ""; position: absolute; left: 50%; bottom: -4px; width: max(28px, 120%); height: 10px; border-radius: 50%; transform: translateX(-50%);
+  border: 2px solid var(--gold); box-shadow: 0 0 10px var(--gold); animation: map-npc-ring 1.6s ease-in-out infinite; pointer-events: none; }
+@keyframes map-npc-ring { 50% { transform: translateX(-50%) scale(1.25); opacity: .55; } }
+
+.map-npcs { margin-top: 16px; }
+.map-npcs-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.map-npcs-head h2 { margin: 0; }
+.map-npcs-head h2 small { color: var(--muted); font-size: 13px; font-weight: 600; margin-left: 4px; }
+.map-npc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 8px; }
+.map-npc-card { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 14px; border: 1px solid var(--line); background: var(--glass); color: var(--text); text-decoration: none; min-width: 0;
+  animation: ym-fade-up .3s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 25ms); transition: transform .25s var(--spring), border-color .2s, background .2s; }
+.map-npc-card:hover, .map-npc-card:focus-visible { transform: translateY(-2px); border-color: color-mix(in srgb, var(--gold) 55%, var(--line)); background: color-mix(in srgb, var(--gold) 6%, var(--glass)); }
+.map-npc-face { width: 48px; height: 48px; flex: none; display: grid; place-items: center; border-radius: 12px; background: radial-gradient(circle at 50% 70%, color-mix(in srgb, var(--gold) 16%, transparent), transparent 70%); }
+.map-npc-face img { max-width: 48px; max-height: 48px; width: auto; height: auto; object-fit: contain; image-rendering: pixelated; }
+.map-npc-face b, .npc-face b { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: color-mix(in srgb, var(--gold) 25%, transparent); color: var(--gold); }
+.map-npc-copy { display: grid; gap: 2px; min-width: 0; }
+.map-npc-copy b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-npc-copy small { color: var(--muted); font-size: 12px; }
+@media (prefers-reduced-motion: reduce) {
+  .map-npc, .map-npc-art, .map-npc-name, .map-npc-card, .map-npc.is-picked::before { animation: none; transition: none; }
+}
+
+/* ── NPC 정보 목록·상세(2026-12-09, sql/102) ── */
+.npc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 12px; margin-bottom: 14px; }
+.npc-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 18px; color: var(--text); text-decoration: none; min-width: 0;
+  animation: ym-fade-up .35s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 28ms); transition: transform .25s var(--spring), border-color .2s, box-shadow .2s; }
+.npc-card:hover, .npc-card:focus-visible { transform: translateY(-3px); border-color: color-mix(in srgb, var(--gold) 55%, var(--line)); box-shadow: 0 10px 24px rgba(0,0,0,.35), 0 0 0 1px color-mix(in srgb, var(--gold) 25%, transparent); }
+.npc-face { width: 60px; height: 60px; flex: none; display: grid; place-items: end center; padding-bottom: 4px; border-radius: 16px;
+  background: radial-gradient(ellipse 60% 22% at 50% 88%, rgba(0,0,0,.45), transparent 70%), radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--gold) 14%, transparent), transparent 70%); }
+.npc-face img { max-width: 56px; max-height: 52px; width: auto; height: auto; object-fit: contain; image-rendering: pixelated; transition: transform .25s var(--spring); }
+.npc-card:hover .npc-face img { transform: translateY(-2px) scale(1.06); }
+.npc-card-copy { display: grid; gap: 4px; min-width: 0; justify-items: start; }
+.npc-card-copy b { font-size: 15px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.npc-card-place { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; color: hsl(150 55% 62%); font-size: 12px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.npc-card-place em { color: var(--muted); font-style: normal; font-weight: 500; }
+.npc-card-place.is-none { color: var(--muted); font-weight: 500; }
+.npc-card-place .map-region-icon { width: 16px; height: 16px; flex: none; }
+.npc-quest-badge { font-size: 11px; }
+
+.npc-hero { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 20px; align-items: center; padding: 20px; border-radius: 22px; animation: ym-fade-up .35s var(--ease-out) both; }
+.npc-hero h1 { margin: 4px 0 8px; font-size: clamp(22px, 3vw, 30px); }
+.npc-hero-stage { position: relative; height: 200px; display: grid; place-items: end center; padding-bottom: 22px; border-radius: 18px; overflow: hidden;
+  background: radial-gradient(ellipse 70% 14% at 50% 90%, rgba(0,0,0,.55), transparent 70%), linear-gradient(180deg, color-mix(in srgb, var(--gold) 7%, transparent), transparent 60%), var(--glass); border: 1px solid var(--line); }
+.npc-hero-glow { position: absolute; left: 50%; bottom: 12px; width: 150px; height: 150px; transform: translateX(-50%); border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--gold) 26%, transparent), transparent 65%); animation: npc-glow 3.2s ease-in-out infinite; pointer-events: none; }
+@keyframes npc-glow { 50% { opacity: .55; transform: translateX(-50%) scale(.9); } }
+.npc-hero-stage img { position: relative; max-width: 180px; max-height: 165px; width: auto; height: auto; image-rendering: pixelated; animation: npc-pop .6s var(--spring) both; }
+.npc-hero-stage > b { position: relative; display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; background: color-mix(in srgb, var(--gold) 25%, transparent); color: var(--gold); font-size: 28px; }
+@keyframes npc-pop { from { opacity: 0; transform: translateY(14px) scale(.85); } }
+.npc-hero-stats { margin-top: 10px; }
+
+.npc-places, .npc-quests { margin-top: 16px; }
+.npc-places h2 small, .npc-quests h2 small { color: var(--muted); font-size: 13px; font-weight: 600; margin-left: 4px; }
+.npc-place-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 10px; }
+.npc-place { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; align-items: center; padding: 8px; border-radius: 16px; border: 1px solid var(--line); background: var(--glass); color: var(--text); text-decoration: none; min-width: 0;
+  animation: ym-fade-up .3s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 30ms); transition: transform .25s var(--spring), border-color .2s; }
+.npc-place:hover, .npc-place:focus-visible { transform: translateY(-2px); border-color: color-mix(in srgb, var(--gold) 55%, var(--line)); }
+.npc-place-art { position: relative; display: block; border-radius: 10px; overflow: hidden; background: rgba(0,0,0,.35); }
+.npc-place-art img { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+.npc-place-art .catalog-image-fallback { display: grid; place-items: center; height: 64px; }
+.npc-place-dot { position: absolute; width: 9px; height: 9px; border-radius: 50%; transform: translate(-50%, -50%); background: var(--gold); box-shadow: 0 0 0 2px rgba(0,0,0,.55), 0 0 10px var(--gold); animation: npc-dot 1.4s ease-in-out infinite; }
+@keyframes npc-dot { 50% { box-shadow: 0 0 0 2px rgba(0,0,0,.55), 0 0 0 7px color-mix(in srgb, var(--gold) 25%, transparent); } }
+.npc-place-copy { display: grid; gap: 3px; min-width: 0; }
+.npc-place-copy b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.npc-place-copy small { color: var(--gold); font-size: 12px; font-weight: 600; }
+.npc-quest-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.npc-quest-list li { animation: ym-fade-up .3s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 20ms); }
+.npc-quest-list a { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--glass); color: var(--text); text-decoration: none; min-width: 0; transition: border-color .2s, transform .2s var(--spring); }
+.npc-quest-list a:hover, .npc-quest-list a:focus-visible { border-color: color-mix(in srgb, var(--gold) 55%, var(--line)); transform: translateX(3px); }
+.npc-quest-list b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.npc-quest-list small { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.npc-quest-lv { flex: none; min-width: 52px; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--gold) 14%, transparent); color: var(--gold); font-size: 12px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+.npc-quest-role { flex: none; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+.npc-quest-role.is-start { background: color-mix(in srgb, var(--gain) 16%, transparent); color: var(--gain); }
+.npc-quest-role.is-end { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+@media (max-width: 640px) {
+  .npc-hero { grid-template-columns: minmax(0, 1fr); }
+  .npc-hero-stage { height: 170px; }
+  .npc-quest-list small { display: none; }
+  .npc-place { grid-template-columns: 96px minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .npc-card, .npc-face img, .npc-hero, .npc-hero-glow, .npc-hero-stage img, .npc-place, .npc-place-dot, .npc-quest-list li, .npc-quest-list a { animation: none; transition: none; }
+}
+/* 퀘스트 상세 NPC 카드 → NPC 정보(2026-12-09) */
+.qc-npc-link { display: grid; justify-items: center; gap: 4px; max-width: 100%; color: inherit; text-decoration: none; border-radius: 12px; transition: transform .2s var(--spring); }
+.qc-npc-link:hover, .qc-npc-link:focus-visible { transform: translateY(-2px); }
+.qc-npc-link:hover .qc-npc-portrait, .qc-npc-link:focus-visible .qc-npc-portrait { box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 55%, transparent); }
+.qc-npc-more { color: var(--gold); font-size: 11px; font-weight: 600; opacity: .75; }
+.qc-npc-link:hover .qc-npc-more { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .qc-npc-link { transition: none; } }
+/* 맵 NPC 눈에 띄게(2026-12-09 사용자 요청: 맵 그림과 섞여 안 보임) — 금빛 테두리·발밑 빛·머리 위 통통 표식 */
+.map-npc-art img, .map-npc-art b { filter: drop-shadow(1px 0 0 color-mix(in srgb, var(--gold) 80%, transparent)) drop-shadow(-1px 0 0 color-mix(in srgb, var(--gold) 80%, transparent)) drop-shadow(0 -1px 0 color-mix(in srgb, var(--gold) 80%, transparent)) drop-shadow(0 0 4px color-mix(in srgb, var(--gold) 70%, transparent)); }
+.map-npc:not(.is-picked)::before { content: ""; position: absolute; left: 50%; bottom: -3px; width: max(22px, 110%); height: 8px; border-radius: 50%; transform: translateX(-50%); pointer-events: none; z-index: -1;
+  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--gold) 55%, transparent), transparent 70%); animation: map-npc-floor 2.4s ease-in-out infinite; animation-delay: calc(var(--i, 0) * -110ms); }
+@keyframes map-npc-floor { 50% { opacity: .45; transform: translateX(-50%) scale(.85); } }
+.map-npc-mark { position: absolute; left: 50%; bottom: calc(100% + 3px); width: 9px; height: 9px; transform: translateX(-50%); pointer-events: none; animation: map-npc-bob 1.6s ease-in-out infinite; animation-delay: calc(var(--i, 0) * -90ms); }
+.map-npc-mark::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, #fff3b8, var(--gold)); clip-path: polygon(0 0, 100% 0, 50% 100%); filter: drop-shadow(0 0 3px var(--gold)); }
+.map-npc-mark::after { content: ""; position: absolute; inset: -2px -2px 0; background: rgba(0,0,0,.55); clip-path: polygon(0 0, 100% 0, 50% 100%); z-index: -1; }
+@keyframes map-npc-bob { 50% { transform: translate(-50%, -4px); } }
+.map-npc:hover .map-npc-mark, .map-npc:focus-visible .map-npc-mark, .map-npc.is-lit .map-npc-mark, .map-npc.is-picked .map-npc-mark { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .map-npc::before, .map-npc-mark { animation: none; } }
+/* 길찾기 맵마다 출발·도착·들어온 곳·다음 포탈 표식 다시 꾸밈(2026-12-09 사용자 요청: 더 예쁘고 눈에 띄게) */
+.map-location-pin.is-goal { --pin-color: oklch(0.76 0.17 350); }
+.map-location-ring { width: 26px; height: 26px; left: -13px; top: -13px; border-width: 2.5px;
+  background: radial-gradient(circle, color-mix(in srgb, var(--pin-color) 45%, transparent) 0 30%, color-mix(in srgb, var(--pin-color) 12%, transparent) 60%);
+  box-shadow: 0 0 0 3px rgba(0,0,0,.45), 0 0 18px color-mix(in srgb, var(--pin-color) 70%, transparent), inset 0 0 8px color-mix(in srgb, var(--pin-color) 45%, transparent); }
+.map-location-ring::after { width: 7px; height: 7px; box-shadow: 0 0 8px var(--pin-color); }
+.map-location-wave { position: absolute; width: 26px; height: 26px; left: -13px; top: -13px; border-radius: 50%; border: 2px solid var(--pin-color); opacity: 0; animation: map-location-wave 2s ease-out infinite; }
+@keyframes map-location-wave { 0% { opacity: .85; transform: scale(.8); } 100% { opacity: 0; transform: scale(2.6); } }
+.map-location-beam { position: absolute; left: -7px; bottom: 0; width: 14px; height: 64px; border-radius: 7px 7px 0 0; pointer-events: none;
+  background: linear-gradient(0deg, color-mix(in srgb, var(--pin-color) 55%, transparent), color-mix(in srgb, var(--pin-color) 18%, transparent) 55%, transparent); filter: blur(2px); animation: map-location-beam 2.4s ease-in-out infinite; }
+@keyframes map-location-beam { 50% { opacity: .55; transform: scaleY(.85); transform-origin: bottom; } }
+.map-location-pin.is-below .map-location-beam { display: none; }
+.map-location-pin > b { bottom: 22px; gap: 6px; padding: 5px 10px 5px 5px; border-radius: 999px; border-width: 1.5px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--pin-color) 26%, var(--bg)), color-mix(in srgb, var(--bg) 92%, transparent));
+  box-shadow: 0 6px 16px rgba(0,0,0,.45), 0 0 14px -4px var(--pin-color); font-size: 11.5px; animation: map-location-tag .5s var(--spring) both; }
+.map-location-pin.is-below > b { top: 22px; }
+.map-location-pin > b::after { content: ""; position: absolute; left: 50%; bottom: -5px; width: 8px; height: 8px; transform: translateX(-50%) rotate(45deg); background: color-mix(in srgb, var(--pin-color) 20%, var(--bg)); border-right: 1.5px solid color-mix(in srgb, var(--pin-color) 65%, var(--line)); border-bottom: 1.5px solid color-mix(in srgb, var(--pin-color) 65%, var(--line)); }
+.map-location-pin.is-left > b::after { left: 12px; }
+.map-location-pin.is-right > b::after { left: auto; right: 4px; }
+.map-location-pin.is-below > b::after { bottom: auto; top: -5px; transform: translateX(-50%) rotate(225deg); }
+.map-location-pin em { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--pin-color); color: #140d05; font-size: 10px; box-shadow: 0 0 8px var(--pin-color); }
+@keyframes map-location-tag { from { opacity: 0; transform: translate(-50%, 6px) scale(.85); } }
+.map-location-pin.is-left > b, .map-location-pin.is-right > b { animation-name: map-location-tag-side; }
+@keyframes map-location-tag-side { from { opacity: 0; } }
+/* 출발·도착은 한 단계 더 크게 */
+.map-location-pin.is-start .map-location-ring, .map-location-pin.is-goal .map-location-ring, .map-location-pin.is-start .map-location-wave, .map-location-pin.is-goal .map-location-wave { width: 34px; height: 34px; left: -17px; top: -17px; }
+.map-location-pin.is-start .map-location-beam, .map-location-pin.is-goal .map-location-beam { height: 90px; width: 18px; left: -9px; }
+.map-location-pin.is-start > b, .map-location-pin.is-goal > b { bottom: 27px; font-size: 13px; padding: 6px 12px 6px 6px; }
+.map-location-pin.is-start.is-below > b, .map-location-pin.is-goal.is-below > b { top: 27px; }
+.map-location-pin.is-start em, .map-location-pin.is-goal em { width: 22px; height: 22px; font-size: 12px; }
+.map-location-pin.is-goal .map-location-ring { animation: map-location-breathe 1.8s ease-in-out infinite; }
+/* 경로 카드: 첫 맵·마지막 맵 강조, 출발/목적지 배지 */
+.map-route-stop.is-start { border-color: color-mix(in srgb, var(--gold) 45%, var(--line)); box-shadow: 0 0 26px -14px var(--gold); }
+.map-route-stop.is-goal { border-color: color-mix(in srgb, oklch(0.76 0.17 350) 50%, var(--line)); box-shadow: 0 0 26px -14px oklch(0.76 0.17 350); }
+.map-route-endpoint { padding: 2px 8px; border-radius: 999px; font-size: 11px; letter-spacing: .02em; }
+.map-route-endpoint.is-start { background: color-mix(in srgb, var(--gold) 18%, transparent); color: var(--gold); border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); }
+.map-route-endpoint.is-goal { background: color-mix(in srgb, oklch(0.76 0.17 350) 18%, transparent); color: oklch(0.82 0.13 350); border: 1px solid color-mix(in srgb, oklch(0.76 0.17 350) 45%, transparent); }
+@media (prefers-reduced-motion: reduce) { .map-location-wave, .map-location-beam, .map-location-pin > b, .map-location-pin.is-goal .map-location-ring { animation: none; } .map-location-wave { display: none; } }
+/* 퀘스트 목록 완료 조건 그림 + 개수(2026-12-09 사용자 요청, sql/103) */
+.qc-card-goal.is-faces { display: inline-flex; align-items: center; gap: 4px; min-width: 0; text-align: left; }
+.qc-goal-tag { flex: none; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 800; color: hsl(25 90% 70%); background: hsl(25 90% 55% / .14); border: 1px solid hsl(25 90% 60% / .3); }
+.qc-gface { position: relative; flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; background: rgba(255, 255, 255, .05); border: 1px solid color-mix(in srgb, hsl(25 90% 60%) 30%, var(--line)); transition: transform .2s var(--spring), border-color .2s, box-shadow .2s; }
+.qc-gface.is-mob { border-color: color-mix(in srgb, var(--danger) 35%, var(--line)); background: color-mix(in srgb, var(--danger) 7%, rgba(255, 255, 255, .03)); }
+.qc-gface img { max-width: 24px; max-height: 24px; width: auto; height: auto; object-fit: contain; image-rendering: pixelated; }
+.qc-gface .qc-initial { font-size: 11px; }
+.qc-gface > b { position: absolute; right: -6px; bottom: -6px; min-width: 16px; padding: 0 4px; border-radius: 999px; background: hsl(25 90% 58%); color: #1b0d03; font-size: 9.5px; font-weight: 900; line-height: 14px; text-align: center; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 1.5px var(--bg-raised); white-space: nowrap; }
+.qc-gface.is-mob > b { background: color-mix(in srgb, var(--danger) 85%, white); color: #22070a; }
+.qc-gface.is-more { width: auto; min-width: 26px; padding: 0 5px; font-size: 11px; font-weight: 800; color: var(--gold); border-style: dashed; }
+.qc-gface:hover, .qc-gface:focus-visible { transform: translateY(-2px) scale(1.08); border-color: hsl(25 90% 62%); box-shadow: 0 4px 12px -4px hsl(25 90% 55%); z-index: 2; }
+.qc-gface.is-mob:hover { border-color: var(--danger); box-shadow: 0 4px 12px -4px var(--danger); }
+.qc-cell:not(.qc-chain-cell) .qc-card-goal.is-faces { min-width: 0; margin-right: 6px; }
+.qc-cm .qc-card-goal.is-faces { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
+.qc-cm .qc-goal-tag { display: none; }
+:where([data-mon-tip]) { cursor: var(--cur-help); }
+.rt-head.is-mob .rt-title em { color: var(--danger); }
+@media (max-width: 760px) { .qc-cell:not(.qc-chain-cell) .qc-card-goal.is-faces { margin-right: 6px; } }
+@media (prefers-reduced-motion: reduce) { .qc-gface { transition: none; } }

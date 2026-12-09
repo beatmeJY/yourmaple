@@ -9,6 +9,12 @@ const itemPath = /^\/items\/([0-9A-Za-z-]+)\/?$/;
 const mapPath = /^\/maps\/([0-9A-Za-z-]+)\/?$/;
 // 퀘스트 하나를 고른 주소 /quests/<퀘스트 번호>/ 도 퀘스트 정보 화면이다(2026-11-23).
 const questPath = /^\/quests\/([0-9A-Za-z-]+)\/?$/;
+// NPC 하나를 고른 주소 /npcs/<NPC 번호>/ 도 NPC 정보 화면이다(2026-12-09).
+const npcPath = /^\/npcs\/([0-9]+)\/?$/;
+
+export function npcSlugFromPath(pathname) {
+  return pathname.match(npcPath)?.[1] ?? "";
+}
 
 export function questSlugFromPath(pathname) {
   return pathname.match(questPath)?.[1] ?? "";
@@ -35,6 +41,7 @@ export function routeFromPath(pathname) {
   if (itemPath.test(pathname)) return "item-catalog";
   if (mapPath.test(pathname)) return "maps";
   if (questPath.test(pathname)) return "quests";
+  if (npcPath.test(pathname)) return "npcs";
   const path = pathname.replace(/\/+$/, "") + "/";
   return ids[path] ?? path.slice(1, -1);
 }

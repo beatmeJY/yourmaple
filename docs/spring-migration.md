@@ -31,6 +31,8 @@
 | 맵 이름 수정(관리자) | `catalog_map_edit_save`(`sql/076`) | `can_review_catalog` 검사·버전 충돌(40001)·`catalog_changes` 에 `map` 이력·이름 출처 `operator` 로 바꿔 다시 수집해도 유지 |
 | 맵 연결 맞추기(수집) | `catalog_import_private.sync_map_monsters()`(`sql/076`) | 비공개 `map_links_in` 에 넣은 수집 연결만 다시 맞춤(관리자 연결은 그대로) |
 | 퀘스트 검색·상세 | `catalog_search_quests`·`catalog_quest_detail`(`sql/077`) | 공개 읽기. 상세는 조건·보상 아이템·몬스터를 번호로 도감과 잇고(지운 몬스터 제외), 시작·완료 맵·선행/다음 퀘스트 이름을 붙임 |
+| NPC 검색·상세·맵의 NPC | `catalog_search_npcs`·`catalog_npc_detail`·`catalog_map_detail`의 `npcs`(`sql/102`) | 공개 읽기. NPC 표 `catalog_npcs`, 맵마다 자리 `catalog_maps.npcs`(jsonb). 검색은 맵에 서 있는 NPC 먼저·이름/번호/맵/지역으로, 상세는 서 있는 맵과 시작·완료 퀘스트(지운 퀘스트 제외) |
+| 퀘스트 NPC 맞추기(수집) | `catalog_import_private.sync_quest_npcs()`(`sql/102`) | 지우지 않은 퀘스트의 시작·완료 NPC 를 NPC 표에 없을 때만 넣음(이미 있는 이름은 그대로) |
 | 퀘스트 수정(관리자) | `catalog_quest_edit_save`(`sql/077`) | 이름·레벨·보상 수치. `can_review_catalog` 검사·버전 충돌(40001)·`catalog_changes` 에 `quest` 이력·`source` 를 `operator` 로 바꿔 다시 등록해도 고친 칸 유지 |
 | 퀘스트 NPC·맵 수정(관리자) | `catalog_quest_edit_save` 인자 13개(`sql/080`) | 077 수정에 시작·완료 NPC(`catalog_import_private.quest_npc` 검사)·맵·지역을 더함, 같은 NPC면 그림 버전 유지 |
 | 퀘스트 검토함(관리자) | `catalog_quest_review_list`·`catalog_quest_review_decide`(`sql/081`) | 비공개 표 `catalog_quest_reviews`, 경험치·메소 반영(버전·이력·operator), 빠진 퀘스트 추가(INSERT 이력·선행의 다음 칸), 건너뜀·되돌리기 |
@@ -81,5 +83,7 @@
 - 2026-12-07 (Claude) 퀘스트 정보 캐릭터별 체크 `sql/090`: 표 `character_catalog_quests`(본인 행 RLS, 본인 캐릭터만 넣는 트리거 `check_catalog_quest_character`)와 목록 함수 `catalog_quest_board`(검색어·레벨·여러 지역·고른 캐릭터 완료 여부·지역별 완료 개수·완료 거르기). Spring 이전 시 지역 순서대로 정렬·비로그인은 모두 안 깬 것으로 돌려주는 규칙을 유지한다.
 - 2026-12-07 (Claude) 연속 퀘스트 묶음 `sql/091`: 묶음 표 `catalog_quest_chain_members`와 다시 만들기 함수 `catalog_quest_chains_rebuild`(선행·다음 연결로 묶고 단계 = 가장 긴 선행 경로), `catalog_quests` 변경 트리거 `catalog_quests_chains`, 목록 함수 `catalog_quest_board`를 묶음 단위로 바꿈(첫 퀘스트 지역·하나라도 안 깼으면 안 깬 것·검색에 맞는 퀘스트가 하나라도 있으면 보임), 펼친 목록 함수 `catalog_quest_chain`. Spring 이전 시 퀘스트 저장 뒤 묶음을 다시 계산하는 서비스로 옮긴다.
 - 2026-12-07 (Claude) 퀘스트 직업 기준 `sql/093`: 직업 번호 함수 `catalog_quest_job_ids`·퀘스트 판정 `catalog_quest_for_job`(직업 칸 우선, 빈 칸이면 에레브=시그너스·리엔=아란)·본인 캐릭터 직업 번호 `catalog_quest_character_jobs`(security definer), `catalog_quest_board`에 `p_my_job`·지역별/전체 직업 개수, `catalog_quest_chain`에 ok. Spring 이전 시 같은 판정을 서비스로 옮기고 화면 규칙 `js/quest-job-filter.js`와 맞춘다.
+- 2026-12-09 (Claude) 퀘스트 목록 완료 조건 `sql/103`: `catalog_quest_board`·`catalog_quest_chain` 이 퀘스트마다 `conditions`(앞 6개, 아이템/몬스터 번호·이름·개수)를 함께 돌려줌(묶음 펼침은 `condition_count` 도). 옮길 때 목록 응답에 같은 칸을 넣는다.
+- 2026-12-09 (Claude) NPC 목록 검색 속도 `sql/104`: `catalog_search_npcs` 를 NPC별 맞물린 하위 질의 대신 한 번 모아 붙이는 방식으로(결과 같음). 옮길 때도 맵 자리·퀘스트 수를 미리 모아 두거나 캐시한다.
 
 - 2026-12-09 (Codex) 검토 목록 `catalog_review_list` 최신조회 SQL101: 기본 pending은 공개revision과동일한현재본만제외,수정초안재노출·published필터·페이지분할전필터/집계·운영자권한 유지. 기존 검토 API 이전 때 동일 의미 보존. [실측]

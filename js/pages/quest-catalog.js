@@ -94,6 +94,27 @@ async function conditionTipHtml(sid) {
   }).join("")}</ul>`;
 }
 
+// 목록 줄의 완료 조건(2026-12-09 사용자 요청, sql/103): 모을 아이템·잡을 몬스터 그림 + 개수 배지.
+// 그림에 마우스를 올리면 그 아이템(도감 정보)·몬스터(레벨·HP·EXP)와 필요한 개수가 뜬다. 넘치면 "+n"(전체 조건 창).
+// 103 실행 전(조건 목록 없음)에는 예전처럼 "조건 n" 글자만.
+function conditionFaces(q, max = 3) {
+  const total = Number(q.condition_count ?? 0);
+  if (!total) return "";
+  const list = Array.isArray(q.conditions) ? q.conditions : null;
+  const condTip = ` data-cond-tip="${escapeHtml(String(q.source_id))}" data-cond-name="${escapeHtml(q.name)}"`;
+  if (!list?.length) return `<span class="qc-card-goal"${condTip} aria-label="완료 조건 ${formatCount(total)}가지">조건 ${formatCount(total)}</span>`;
+  const shown = list.slice(0, max), rest = total - shown.length;
+  const faces = shown.map(x => {
+    const part = entryParts(x, 22), n = Number(x.c ?? 1), mob = part.kind === "monster";
+    const label = `${part.name} ${formatCount(n)}${mob ? "마리 잡기" : "개 모으기"}`;
+    const tip = mob
+      ? ` data-mon-tip="${escapeHtml(String(x.m))}" data-mon-name="${escapeHtml(part.name)}" data-mon-count="${escapeHtml(String(n))}"`
+      : ` data-reward-tip="${escapeHtml(String(x.i))}" data-reward-name="${escapeHtml(part.name)}" data-reward-count="${escapeHtml(String(n))}" data-reward-note="${escapeHtml(`${formatCount(n)}개 모으기`)}"`;
+    return `<span class="qc-gface${mob ? " is-mob" : ""}"${tip} aria-label="${escapeHtml(label)}">${part.art || initial(part.name)}<b>${mob ? "×" : ""}${escapeHtml(formatCount(n))}</b></span>`;
+  }).join("");
+  return `<span class="qc-card-goal is-faces"><span class="qc-goal-tag" aria-hidden="true">조건</span>${faces}${rest > 0 ? `<span class="qc-gface is-more"${condTip} aria-label="조건 ${formatCount(rest)}개 더">+${formatCount(rest)}</span>` : ""}</span>`;
+}
+
 // 캐릭터별 완료 체크(2026-12-07 사용자 요청, sql/090): 화면을 열면 먼저 어떤 캐릭터로 볼지 고른다(이 탭에서 한 번, 다음엔 마지막 캐릭터가 골라져 있음).
 const PICK_KEY = "ym-quest-character";          // localStorage: 마지막으로 고른 캐릭터 id("" = 캐릭터 없이)
 const STATUS = [["all", "전체"], ["todo", "안 깬 퀘스트"], ["done", "깬 퀘스트"]];
@@ -556,7 +577,7 @@ function questCard(q, index, checkable = false, chips = null) {
     <h2 title="${escapeHtml(q.name)}">${escapeHtml(q.name)}</h2><span class="qc-card-break" aria-hidden="true"></span>
     ${jobs ? `<span class="qc-card-jobs" title="${escapeHtml(jobs)} 전용">${escapeHtml(jobs)} 전용</span>` : ""}
     <span class="qc-card-foot"><span class="qc-card-pills">${pills || `<span class="qc-pill">보상 수치 미제공</span>`}</span>${items ? `<span class="qc-card-faces">${items}</span>` : ""}</span>
-    ${q.condition_count ? `<span class="qc-card-goal" data-cond-tip="${escapeHtml(String(q.source_id))}" data-cond-name="${escapeHtml(q.name)}" aria-label="완료 조건 ${formatCount(q.condition_count)}가지">조건 ${formatCount(q.condition_count)}</span>` : ""}
+    ${conditionFaces(q)}
   </a>${chips ? charChips(q, chips) : checkable ? checkButton(q, done) : ""}</div>`;
 }
 
@@ -617,7 +638,7 @@ function chainMember(m, checkable, region, busy, filtered, chips = null) {
   const sub = [m.start_npc?.n ? escapeHtml(m.start_npc.n) : "", other ? `<em>${escapeHtml(m.region || "지역 없음")}</em>` : ""].filter(Boolean).join(" · ");
   return `<div class="qc-cm${filtered && m.hit ? " is-hit" : ""}">
     <span class="qc-cm-face">${m.start_npc ? npcImage(m.start_npc, 30) || initial(m.start_npc.n) : initial(m.name)}</span>
-    <a class="qc-cm-link" href="${questHref(m)}"><b title="${escapeHtml(m.name)}">${escapeHtml(m.name)}</b><small><span class="qc-cm-lv">${escapeHtml(levelText(m))}</span>${sub ? ` · ${sub}` : ""}</small>${m.reward_exp ? `<span class="qc-cm-exp">EXP ${escapeHtml(formatCount(m.reward_exp))}</span>` : ""}</a>
+    <a class="qc-cm-link" href="${questHref(m)}"><b title="${escapeHtml(m.name)}">${escapeHtml(m.name)}</b><small><span class="qc-cm-lv">${escapeHtml(levelText(m))}</span>${sub ? ` · ${sub}` : ""}</small>${m.reward_exp ? `<span class="qc-cm-exp">EXP ${escapeHtml(formatCount(m.reward_exp))}</span>` : ""}${Array.isArray(m.conditions) ? conditionFaces(m, 4) : ""}</a>
     ${chips ? charChips(m, chips) : checkable ? checkButton(m, false, busyQuest(busy, m.source_id)) : ""}</div>`;
 }
 
@@ -720,7 +741,7 @@ function npcFields(side, label, npc, map) {
 
 function npcCard(npc, role, map, mapNumber, same = false) {
   const place = map ? `<a class="qc-npc-map" href="/maps/${encodeURIComponent(String(map.source_id))}/">${mapIcon(map.source_id)}${escapeHtml(map.name)}${map.street_name && map.street_name !== map.name ? `<small>${escapeHtml(map.street_name)}</small>` : ""}</a>` : mapNumber ? `<span class="qc-npc-map is-plain">${mapIcon(mapNumber)}맵 ${escapeHtml(String(mapNumber))}</span>` : "";
-  return `<div class="qc-npc-card${role === "완료" ? " is-end" : ""}"><span class="qc-npc-role">${role}</span><span class="qc-npc-portrait">${npc ? npcImage(npc, 64) || initial(npc.n) : initial("?")}</span><strong>${escapeHtml(npc?.n ?? "미제공")}</strong>${same ? `<small class="hint">시작과 같음</small>` : ""}${place}</div>`;
+  return `<div class="qc-npc-card${role === "완료" ? " is-end" : ""}"><span class="qc-npc-role">${role}</span>${npc?.id ? `<a class="qc-npc-link" href="/npcs/${encodeURIComponent(String(npc.id))}/" title="${escapeHtml(npc.n ?? "NPC")} 정보 보기">` : ""}<span class="qc-npc-portrait">${npc ? npcImage(npc, 64) || initial(npc.n) : initial("?")}</span><strong>${escapeHtml(npc?.n ?? "미제공")}</strong>${npc?.id ? `<small class="qc-npc-more">NPC 정보 →</small></a>` : ""}${same ? `<small class="hint">시작과 같음</small>` : ""}${place}</div>`;
 }
 
 function rewardStat(label, value, tone) {

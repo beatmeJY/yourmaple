@@ -16,6 +16,7 @@ import { mapSlugFromPath } from "../route-url.js";
 import { getSupabase } from "../supabase-client.js";
 import { notify } from "../toast.js";
 import { playSound, preloadSounds, sfx } from "../effects.js";
+import { npcHref, npcImage } from "../npc-image.js";
 
 const text = v => escapeHtml(v == null || v === "" ? "미제공" : String(v));
 const mapHref = map => `/maps/${encodeURIComponent(String(map.source_id))}/`;
@@ -115,18 +116,19 @@ async function renderDetail(root, slug, { result = null, arrival = "", push = fa
   const actions = root.querySelector(".catalog-detail-actions");
   actions.querySelectorAll("button, [data-map-path]").forEach(b => b.remove());
   if (result.error || !result.data?.map) { slot.innerHTML = `<p class="empty">${result.error ? text(catalogError(result.error)) : `맵 번호 ${escapeHtml(slug)}을(를) 찾을 수 없습니다. 목록에서 다시 찾아 주세요.`}</p>`; return; }
-  const { map, monsters = [], portals = [], spawns = [], minimap = null, render: art = null } = result.data;
+  const { map, monsters = [], portals = [], spawns = [], npcs = [], minimap = null, render: art = null } = result.data;
   syncDetailAddress(root, map, push);
   const english = map.name_en && map.name_en !== map.name ? `${map.name_en}${map.street_name_en ? ` · ${map.street_name_en}` : ""}` : "";
   const sourceBadge = map.name_source === "gms" ? `<span class="ym-badge map-name-badge is-en" title="한국어 이름을 찾지 못해 영어 이름을 보여요">영어 이름</span>` : map.name_source === "operator" ? `<span class="ym-badge map-name-badge" title="관리자가 고친 이름">고친 이름</span>` : "";
   const levels = monsters.map(m => m.level).filter(v => v != null);
   const range = monsters.length ? levelRange({ min_level: levels.length ? Math.min(...levels) : null, max_level: levels.length ? Math.max(...levels) : null }) : "몬스터 없음";
-  slot.innerHTML = `<header class="map-hero ym-glass${arrival ? " is-arriving" : ""}"><div class="map-hero-copy"><span class="map-card-street">${mapRegionIcon(map.street_name, map.source_id)}${text(map.street_name)}</span><h1>${escapeHtml(map.name)} ${sourceBadge}</h1>${english ? `<p class="hint" lang="en">${escapeHtml(english)}</p>` : ""}<div class="map-hero-stats"><div><span>맵 번호</span><strong>${escapeHtml(String(map.source_id))}</strong></div><div><span>몬스터</span><strong>${formatCount(monsters.length)}종</strong></div><div><span>레벨</span><strong>${escapeHtml(range)}</strong></div><div><span>이동 포탈</span><strong>${formatCount(portals.length)}곳</strong></div></div></div>${mapStage(map, art, minimap, portals, spawns, monsters)}</header>${portalList(portals)}<section class="catalog-detail-panel ym-glass map-monsters"><h2>이 맵에 나오는 몬스터</h2>${monsters.length ? `<div class="map-monster-grid">${monsters.map((m, i) => `<a class="map-monster${isChaosMonster(m.name) ? " is-chaos" : ""}" href="${monsterHref(m)}" data-monster-card="${escapeHtml(m.id)}" style="--i:${Math.min(i, 16)}"><span class="map-monster-art">${catalogMonsterImage(m, 64) || `<b>${escapeHtml([...m.name][0] ?? "?")}</b>`}</span><span class="map-monster-copy"><span class="map-monster-name">${isChaosMonster(m.name) ? chaosBadge : ""}<b>${escapeHtml(m.name)}</b></span><small>${m.max_count ? `<em class="map-monster-count">최대 ${escapeHtml(formatCount(m.max_count))}마리</em>` : ""}${m.level == null ? "레벨 미제공" : `Lv.${escapeHtml(formatCount(m.level))}`} · HP ${m.hp == null ? "미제공" : escapeHtml(formatCount(m.hp))} · EXP ${m.exp == null ? "미제공" : escapeHtml(formatCount(m.exp))}</small></span></a>`).join("")}</div>` : `<p class="hint">이 맵에 나오는 도감 몬스터가 없습니다.</p>`}<p class="hint">맵·포탈·몬스터 위치는 공개 게임 데이터 기준이에요. 메이플랜드와 다를 수 있어요.</p></section>`;
+  slot.innerHTML = `<header class="map-hero ym-glass${arrival ? " is-arriving" : ""}"><div class="map-hero-copy"><span class="map-card-street">${mapRegionIcon(map.street_name, map.source_id)}${text(map.street_name)}</span><h1>${escapeHtml(map.name)} ${sourceBadge}</h1>${english ? `<p class="hint" lang="en">${escapeHtml(english)}</p>` : ""}<div class="map-hero-stats"><div><span>맵 번호</span><strong>${escapeHtml(String(map.source_id))}</strong></div><div><span>몬스터</span><strong>${formatCount(monsters.length)}종</strong></div><div><span>레벨</span><strong>${escapeHtml(range)}</strong></div><div><span>이동 포탈</span><strong>${formatCount(portals.length)}곳</strong></div>${npcs.length ? `<div><span>NPC</span><strong>${formatCount(npcNames(npcs).length)}명</strong></div>` : ""}</div></div>${mapStage(map, art, minimap, portals, spawns, monsters, npcs)}</header>${portalList(portals)}${npcSection(npcs)}<section class="catalog-detail-panel ym-glass map-monsters"><h2>이 맵에 나오는 몬스터</h2>${monsters.length ? `<div class="map-monster-grid">${monsters.map((m, i) => `<a class="map-monster${isChaosMonster(m.name) ? " is-chaos" : ""}" href="${monsterHref(m)}" data-monster-card="${escapeHtml(m.id)}" style="--i:${Math.min(i, 16)}"><span class="map-monster-art">${catalogMonsterImage(m, 64) || `<b>${escapeHtml([...m.name][0] ?? "?")}</b>`}</span><span class="map-monster-copy"><span class="map-monster-name">${isChaosMonster(m.name) ? chaosBadge : ""}<b>${escapeHtml(m.name)}</b></span><small>${m.max_count ? `<em class="map-monster-count">최대 ${escapeHtml(formatCount(m.max_count))}마리</em>` : ""}${m.level == null ? "레벨 미제공" : `Lv.${escapeHtml(formatCount(m.level))}`} · HP ${m.hp == null ? "미제공" : escapeHtml(formatCount(m.hp))} · EXP ${m.exp == null ? "미제공" : escapeHtml(formatCount(m.exp))}</small></span></a>`).join("")}</div>` : `<p class="hint">이 맵에 나오는 도감 몬스터가 없습니다.</p>`}<p class="hint">맵·포탈·몬스터 위치는 공개 게임 데이터 기준이에요. 메이플랜드와 다를 수 있어요.</p></section>`;
   actions.insertAdjacentHTML("beforeend", `<a class="catalog-pill-button" data-map-path href="/maps/?from=${encodeURIComponent(String(map.source_id))}">여기서 길찾기 ↗</a><button type="button" class="catalog-pill-button" data-map-refresh>새로 확인</button>`);
   actions.querySelector("[data-map-refresh]").addEventListener("click", () => { clearCatalogCache(); void renderDetail(root, String(map.source_id)); });
   const fallbackStage = art?.w > 0 && minimap?.w > 0 && minimap?.h > 0
-    ? mapStage(map, null, minimap, portals, spawns, monsters) : "";
+    ? mapStage(map, null, minimap, portals, spawns, monsters, npcs) : "";
   mountStage(root, slot, portals, arrival, fallbackStage);
+  mountNpcs(slot);
   void canReviewCatalog().then(allowed => {
     if (!allowed || !actions.isConnected || !slot.isConnected) return; // 다른 맵으로 넘어갔으면 버리기
     // 변경 이력·수정은 관리자만(이력 읽기는 sql/069 정책이 막는다).
@@ -144,7 +146,7 @@ const portalLabel = p => `${p.to_name ?? `맵 ${p.to}`}${p.to_street ? ` · ${p.
 
 // 맵 그림 위에 포탈(누르면 이동)과 몬스터 그림(나오는 위치)을 올린다.
 // 전체 그림 기준점이 있으면 전체 그림, 없으면 미니맵 기준, 둘 다 없으면 그림만(위치 표시 없음).
-function mapStage(map, art, minimap, portals, spawns, monsters) {
+function mapStage(map, art, minimap, portals, spawns, monsters, npcs = []) {
   const byId = new Map(monsters.map(m => [m.id, m]));
   const full = art?.w > 0 && safeVersion(art.v);
   const frame = frameOf(full ? art : null, minimap);
@@ -158,6 +160,12 @@ function mapStage(map, art, minimap, portals, spawns, monsters) {
     if (!pos) return "";
     return `<a class="map-spawn" href="${monsterHref(m)}" style="left:${pos.left}%;top:${pos.top}%;--i:${i % 24}" title="${escapeHtml(m.name)}" aria-label="${escapeHtml(m.name)} 나오는 자리" data-spawn-monster="${escapeHtml(m.id)}">${catalogMonsterImage(m, 40) || `<b>${escapeHtml([...m.name][0] ?? "?")}</b>`}</a>`;
   }).join("");
+  // NPC(sql/102): 서 있는 자리에 그림, 이름표는 올리거나 고르면(또는 "NPC 이름" 켜면) 보인다. 누르면 NPC 정보.
+  const people = npcs.map((n, i) => {
+    const pos = at(frame, n.x, n.y);
+    if (!pos) return "";
+    return `<a class="map-npc" href="${npcHref(n)}" style="left:${pos.left}%;top:${pos.top}%;--i:${i % 24}" data-npc="${escapeHtml(String(n.id))}" aria-label="NPC ${escapeHtml(n.name)}"><span class="map-npc-art">${npcImage(n, "map-npc-image", 48, true) || `<b>${escapeHtml([...n.name][0] ?? "?")}</b>`}</span><span class="map-npc-mark" aria-hidden="true"></span><span class="map-npc-name">${escapeHtml(n.name)}</span></a>`;
+  }).join("");
   let unplaced = 0;
   const doors = portals.map((p, i) => {
     if (p.u) { unplaced++; return ""; } // 검증되지 않았거나 그림 밖인 위치를 가장자리에 임의로 붙이지 않는다.
@@ -167,7 +175,44 @@ function mapStage(map, art, minimap, portals, spawns, monsters) {
     const kind = hidden ? "hidden" : "normal", artFrame = portalFrame(kind);
     return `<button type="button" class="map-portal${hidden ? " is-hidden" : ""}" style="left:${pos.left}%;top:${pos.top}%" data-portal="${i}" data-portal-art="${kind}" data-portal-name="${escapeHtml(p.n)}" aria-label="${escapeHtml(portalLabel(p))}(으)로 이동${hidden ? " (숨은 포탈)" : ""}"><i aria-hidden="true"><img src="${escapeHtml(artFrame.src)}" alt="" width="${artFrame.w}" height="${artFrame.h}" decoding="async" /></i><span class="map-portal-tip">${hidden ? "숨은 포탈 · " : ""}→ ${escapeHtml(portalLabel(p))}</span></button>`;
   }).join("");
-  return `<div class="map-stage-wrap" data-stage-wrap><div class="map-stage${full ? " is-full" : ""}" data-stage data-frame-width="${escapeHtml(String(frame.w))}" style="--ratio:${ratio}">${picture}<div class="map-stage-layer">${mobs}${doors}</div></div></div>${unplaced ? `<p class="hint" data-map-position-note>위치가 확인되지 않은 포탈 ${formatCount(unplaced)}개는 아래 이동 버튼으로 이용해 주세요.</p>` : ""}`;
+  return `<div class="map-stage-wrap" data-stage-wrap><div class="map-stage${full ? " is-full" : ""}" data-stage data-frame-width="${escapeHtml(String(frame.w))}" style="--ratio:${ratio}">${picture}<div class="map-stage-layer">${people}${mobs}${doors}</div></div></div>${unplaced ? `<p class="hint" data-map-position-note>위치가 확인되지 않은 포탈 ${formatCount(unplaced)}개는 아래 이동 버튼으로 이용해 주세요.</p>` : ""}`;
+}
+
+// 같은 NPC가 한 맵에 여러 자리에 있을 수 있어 이름 목록은 번호로 한 번씩.
+function npcNames(npcs) {
+  const seen = new Map();
+  for (const n of npcs) if (!seen.has(n.id)) seen.set(n.id, n);
+  return [...seen.values()];
+}
+
+function npcSection(npcs) {
+  const list = npcNames(npcs);
+  if (!list.length) return "";
+  return `<section class="catalog-detail-panel ym-glass map-npcs"><div class="map-npcs-head"><h2>이 맵의 NPC <small>${formatCount(list.length)}명</small></h2><button type="button" class="catalog-filter-chip map-npc-names-toggle" data-npc-names aria-pressed="false">맵에 이름 표시</button></div><div class="map-npc-grid">${list.map((n, i) => `<a class="map-npc-card" href="${npcHref(n)}" data-npc-card="${escapeHtml(String(n.id))}" style="--i:${Math.min(i, 16)}"><span class="map-npc-face">${npcImage(n, "map-npc-face-image", 48) || `<b>${escapeHtml([...n.name][0] ?? "?")}</b>`}</span><span class="map-npc-copy"><b>${escapeHtml(n.name)}</b><small>${n.quests ? `퀘스트 ${escapeHtml(formatCount(n.quests))}개 시작` : "NPC 정보 보기"}</small></span></a>`).join("")}</div></section>`;
+}
+
+// NPC 카드에 올리면 맵 위 그 NPC가 빛나고, ?npc=<번호>로 들어오면 그 NPC를 가운데에 띄운다. "NPC 이름"은 이름표를 모두 켠다.
+function mountNpcs(slot) {
+  const light = (id, on) => slot.querySelectorAll(`.map-npc[data-npc="${CSS.escape(String(id))}"]`).forEach(el => el.classList.toggle("is-lit", on));
+  slot.addEventListener("pointerover", event => { const card = event.target.closest("[data-npc-card]"); if (card) light(card.dataset.npcCard, true); });
+  slot.addEventListener("pointerout", event => { const card = event.target.closest("[data-npc-card]"); if (card && !card.contains(event.relatedTarget)) light(card.dataset.npcCard, false); });
+  slot.addEventListener("focusin", event => { const card = event.target.closest("[data-npc-card]"); if (card) light(card.dataset.npcCard, true); });
+  slot.addEventListener("focusout", event => { const card = event.target.closest("[data-npc-card]"); if (card) light(card.dataset.npcCard, false); });
+  slot.addEventListener("click", event => {
+    const toggle = event.target.closest("[data-npc-names]");
+    if (!toggle) return;
+    const on = toggle.getAttribute("aria-pressed") !== "true";
+    toggle.setAttribute("aria-pressed", String(on));
+    toggle.classList.toggle("is-on", on);
+    slot.classList.toggle("show-npc-names", on);
+    sfx("tick");
+  });
+  const wanted = new URLSearchParams(location.search).get("npc");
+  const target = wanted && slot.querySelector(`.map-npc[data-npc="${CSS.escape(wanted)}"]`);
+  if (target) {
+    target.classList.add("is-picked");
+    requestAnimationFrame(() => centerOn(slot, target, false));
+  }
 }
 
 function portalList(portals) {
@@ -183,6 +228,14 @@ function sizeMapMonsters(stage) {
   const scale = stage.classList.contains("is-full")
     ? stage.clientWidth / Number(stage.dataset.frameWidth) : 0.5;
   if (!(scale > 0) || !Number.isFinite(scale)) return;
+  stage.querySelectorAll(".map-npc img").forEach(image => {
+    if (!image.complete || image.naturalWidth <= 8 || image.naturalHeight <= 8) return;
+    const marker = image.closest(".map-npc");
+    // 너무 작아 안 보이지 않게 키는 최소 14px.
+    const factor = Math.max(scale, 14 / image.naturalHeight);
+    marker.style.setProperty("--npc-w", `${image.naturalWidth * factor}px`);
+    marker.style.setProperty("--npc-h", `${image.naturalHeight * factor}px`);
+  });
   stage.querySelectorAll(".map-spawn img").forEach(image => {
     if (!image.complete || image.naturalWidth <= 8 || image.naturalHeight <= 8) return;
     // 보스 대표 그림·관리자가 이어 둔 그림은 실제 몬스터 프레임 크기로 볼 수 없다.
@@ -285,7 +338,7 @@ function mountStage(root, slot, portals, arrival, fallbackStage = "") {
   }, true);
   slot.addEventListener("load", event => {
     if (event.target.matches?.("img.catalog-map-image")) validatePicture(event.target);
-    if (event.target.matches?.(".map-spawn img")) {
+    if (event.target.matches?.(".map-spawn img, .map-npc img")) {
       const stage = slot.querySelector("[data-stage]");
       if (stage) sizeMapMonsters(stage);
     }

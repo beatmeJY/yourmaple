@@ -16,11 +16,20 @@ export function routePortalPosition(frame,portal) {
 }
 
 // 선택한 경로의 맵만 최대3개씩 조회한다. 이미지는 lazy 로딩하며 경로 변경 뒤 응답은 버린다.
+// 그림이 낮은 맵(마을 등)은 위쪽 이름표가 잘린다. 잘리는 만큼만 그림 위에 자리를 둔다(2026-12-09).
+function fitPinTags(slot){
+  const frame=slot.querySelector('.map-route-image-frame');
+  if(!frame)return;
+  frame.style.marginTop='0px';
+  const top=frame.getBoundingClientRect().top;
+  const highest=Math.min(top,...[...frame.querySelectorAll('.map-location-pin > b')].map(b=>b.getBoundingClientRect().top));
+  frame.style.marginTop=`${Math.ceil(top-highest)+(top>highest?6:0)}px`;
+}
 export async function mountRouteGuide(host,route,start) {
   const nodes=[start,...route.steps.map(s=>s.to)];
-  host.innerHTML=`<header class="map-route-guide-head"><h3>이동 순서대로 맵 보기</h3><p class="hint">청록색은 들어온 곳, 금색은 다음에 탈 포탈이에요.</p></header><div class="map-route-chain">${nodes.map((m,i)=>{
+  host.innerHTML=`<header class="map-route-guide-head"><h3>이동 순서대로 맵 보기</h3><p class="hint">청록색은 들어온 곳, 금색은 다음에 탈 포탈이에요. 첫 맵은 ▶ 출발, 마지막 맵은 ★ 도착으로 크게 표시해요.</p></header><div class="map-route-chain">${nodes.map((m,i)=>{
     const portal=route.steps[i]?.portal,next=route.steps[i]?.to;
-    return `<section class="map-route-stop" data-route-stop="${i}"><header><span class="map-path-dot" aria-label="${i+1}번째 맵">${String(i+1).padStart(2,'0')}</span><div>${i===0||i===nodes.length-1?`<span class="map-route-endpoint">${i===0?'출발':'목적지'}</span>`:''}<h4><a href="/maps/${encodeURIComponent(String(m.source_id))}/">${escapeHtml(m.name)} ↗</a></h4><small class="map-route-region">${mapRegionIcon(m.street_name,m.source_id)}${escapeHtml(m.street_name??'')}</small></div></header><div class="map-route-picture" data-route-picture><p class="hint">맵을 불러오는 중입니다.</p></div>${portal?`<div class="map-route-instruction"><strong data-route-instruction>${portal.travel?escapeHtml(portal.n):'금색으로 표시한 포탈로 이동'} → ${escapeHtml(next.name)}</strong><span>${portal.travel?`${escapeHtml(travelTimeLabel(portal.travel))} · ${escapeHtml(travelScheduleLabel(portal.travel))} · ${portal.travel.meso==null?'요금 미확인':`${escapeHtml(formatCount(BigInt(portal.travel.meso)))} 메소`}`:`${escapeHtml(portal.n||'포탈')}${portal.c?' · 진행 조건 확인':''}${portal.u?' · 위치 미확인':''}`}</span></div>`:`<p class="map-route-arrived">목적지에 도착했습니다.</p>`}</section>${i<nodes.length-1?'<div class="map-route-connector" aria-hidden="true">↓</div>':''}`;
+    return `<section class="map-route-stop${i===0?' is-start':i===nodes.length-1?' is-goal':''}" data-route-stop="${i}"><header><span class="map-path-dot" aria-label="${i+1}번째 맵">${String(i+1).padStart(2,'0')}</span><div>${i===0||i===nodes.length-1?`<span class="map-route-endpoint ${i===0?'is-start':'is-goal'}">${i===0?'▶ 출발':'★ 목적지'}</span>`:''}<h4><a href="/maps/${encodeURIComponent(String(m.source_id))}/">${escapeHtml(m.name)} ↗</a></h4><small class="map-route-region">${mapRegionIcon(m.street_name,m.source_id)}${escapeHtml(m.street_name??'')}</small></div></header><div class="map-route-picture" data-route-picture><p class="hint">맵을 불러오는 중입니다.</p></div>${portal?`<div class="map-route-instruction"><strong data-route-instruction>${portal.travel?escapeHtml(portal.n):'금색으로 표시한 포탈로 이동'} → ${escapeHtml(next.name)}</strong><span>${portal.travel?`${escapeHtml(travelTimeLabel(portal.travel))} · ${escapeHtml(travelScheduleLabel(portal.travel))} · ${portal.travel.meso==null?'요금 미확인':`${escapeHtml(formatCount(BigInt(portal.travel.meso)))} 메소`}`:`${escapeHtml(portal.n||'포탈')}${portal.c?' · 진행 조건 확인':''}${portal.u?' · 위치 미확인':''}`}</span></div>`:`<p class="map-route-arrived">목적지에 도착했습니다.</p>`}</section>${i<nodes.length-1?'<div class="map-route-connector" aria-hidden="true">↓</div>':''}`;
   }).join('')}</div>`;
   let index=0;
   async function worker(){
@@ -50,13 +59,14 @@ export async function mountRouteGuide(host,route,start) {
         const position=routePortalPosition(frame,seedLocation??portal);
         const entryPosition=routePortalPosition(frame,entryPortal);
         const shared=position && entryPosition && position.x===entryPosition.x && position.y===entryPosition.y;
-        const markers=shared ? portalMarkerHtml(position,'both') : portalMarkerHtml(entryPosition,'entry')+portalMarkerHtml(position,'next');
+        const markers=shared ? portalMarkerHtml(position,'both') : portalMarkerHtml(entryPosition,'entry',i===nodes.length-1?'goal':'')+portalMarkerHtml(position,'next',i===0?'start':'');
         slot.innerHTML=`<div class="map-route-image-frame"><img class="map-route-map-image" data-route-map src="https://maplestory.io/api/${v}/map/${encodeURIComponent(String(map.source_id))}/${mini?'minimap':'render/900'}" alt="${escapeHtml(node.name)} 맵" width="${frame?.w??1200}" height="${frame?.h??600}" loading="lazy" decoding="async"/>${markers}</div><p class="hint" data-route-image-note>${portal?.travel?.kind==='seed'?(position?'마법의 씨앗을 사용하는 포탈이에요.':'씨앗 포탈의 정확한 위치는 확인 중이에요.'):portal?.travel?'교통수단 탑승 위치 좌표는 아직 등록되지 않았어요. 선착장·NPC 또는 안내된 이동 수단을 이용해 주세요.':portal&&!position?'이 포탈의 정확한 위치는 확인 중이에요. 이동 안내와 지도 링크를 확인해 주세요.':mini?'전체 그림 대신 미니맵으로 표시했어요.':''}</p>`;
         const instruction=slot.closest('[data-route-stop]').querySelector('[data-route-instruction]');
         if(instruction&&portal&&(!portal.travel||seedLocation))instruction.textContent=`${position?'금색으로 표시한 포탈':'위치 확인 중인 포탈'}로 이동 → ${route.steps[i].to.name}`;
         const image=slot.querySelector('[data-route-map]');
         image.onload=()=>{
           if(!image.isConnected||!frame)return;
+          fitPinTags(slot);
           if(Math.abs((image.naturalWidth/image.naturalHeight)/(frame.w/frame.h)-1)>.02){
             slot.querySelectorAll('.map-location-pin').forEach(pin=>pin.remove());
             if(instruction&&portal&&(!portal.travel||seedLocation))instruction.textContent=`포탈로 이동 → ${route.steps[i].to.name}`;
@@ -70,6 +80,7 @@ export async function mountRouteGuide(host,route,start) {
         };
       };
       render();
+      if(typeof ResizeObserver==='function'){const watch=new ResizeObserver(()=>{if(!slot.isConnected)watch.disconnect();else fitPinTags(slot);});watch.observe(slot.closest('[data-route-stop]'));}
     }
   }
   await Promise.all(Array.from({length:Math.min(3,nodes.length)},worker));

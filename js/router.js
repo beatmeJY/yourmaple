@@ -17,6 +17,7 @@ const pages = {
   "chaos-scroll": () => import("./pages/chaos-scroll.js"),
   monsters: () => import("./pages/monsters.js"),
   maps: () => import("./pages/maps.js"),
+  npcs: () => import("./pages/npcs.js"),
   "monster-trash": () => import("./pages/monster-trash.js"),
   "quest-trash": () => import("./pages/quest-trash.js"),
   "quest-review": () => import("./pages/quest-review.js"),
