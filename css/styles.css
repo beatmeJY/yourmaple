@@ -19555,3 +19555,44 @@ input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled), input
 .qc-face { position: relative; overflow: visible; }
 .qc-face > b { position: absolute; right: -5px; bottom: -3px; min-width: 15px; padding: 0 3px; border-radius: 999px; background: hsl(140 60% 58%); color: #08200f; font-size: 9.5px; font-weight: 900; line-height: 13px; text-align: center; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 1.5px var(--bg-raised); white-space: nowrap; }
 .qc-cell.is-done .qc-card-foot, .qc-cell.is-done .qc-card-goal { opacity: 1; }
+
+/* 펼친 연속 퀘스트 단계 카드의 조건·보상 묶음(2026-12-10 사용자 제보: 줄바꿈되면 둥근 알약 테두리가 깨지고 보상이 안 보임).
+   단계 카드 안에서는 내용 폭에 맞춘 둥근 상자(줄바꿈돼도 모서리가 안 깨짐)로, 조건·보상 꼬리표를 다 보인다. */
+.qc-cm .qc-card-goal.is-faces, .qc-cm .qc-cm-reward { display: inline-flex; flex-wrap: wrap; align-items: center; align-self: flex-start; gap: 5px 6px; max-width: 100%; margin: 5px 0 0; padding: 4px 8px 6px 5px; border-radius: 12px; overflow: visible; }
+.qc-cm .qc-goal-tag { display: inline-block; }
+.qc-cm .qc-cm-reward .qc-card-pills { flex-wrap: wrap; gap: 4px; }
+.qc-cm .qc-cm-reward .qc-pill { padding: 1px 7px; font-size: 11px; }
+.qc-cm .qc-cm-reward .qc-card-faces { display: flex; gap: 6px; }
+.qc-cm .qc-cm-reward .qc-face { width: 28px; height: 28px; border-radius: 8px; }
+.qc-cm .qc-cm-reward .qc-face img { max-width: 24px; max-height: 24px; }
+
+/* 퀘스트 조건·보상 그림 다듬기(2026-12-10 사용자 요청)
+   ① NPC 얼굴이 width/height 속성 그대로 30×30 에 눌려 찌그러지던 것 → 원래 비율 유지
+   ② 마우스를 올려도 그림이 커지거나 칸 밖으로 튀어나오지 않고, 그 칸 안에서 테두리·안쪽 빛만
+   ③ 개수 배지: 짙은 유리 바탕 + 얇은 색 테두리 + 색 글자(조건 호박색·몬스터 장밋빛·보상 연두) */
+.qc-cm-face img, .qc-edit-npc-face img { width: auto; height: auto; object-fit: contain; }
+.qc-gface, .qc-face { transition: border-color .18s ease, box-shadow .18s ease, background-color .18s ease; }
+.qc-gface:hover, .qc-gface:focus-visible { transform: none; z-index: auto; border-color: hsl(38 85% 62% / .8); background: hsl(38 85% 55% / .1); box-shadow: inset 0 0 0 1px hsl(38 85% 62% / .35), inset 0 0 10px -2px hsl(38 85% 60% / .35); }
+.qc-gface.is-mob:hover, .qc-gface.is-mob:focus-visible { border-color: hsl(355 75% 66% / .8); background: hsl(355 75% 55% / .1); box-shadow: inset 0 0 0 1px hsl(355 75% 66% / .35), inset 0 0 10px -2px hsl(355 75% 60% / .35); }
+.qc-face[data-reward-tip]:hover, .qc-face[data-reward-tip]:focus-visible { border-color: hsl(140 55% 60% / .8); background: hsl(140 55% 50% / .1); box-shadow: inset 0 0 0 1px hsl(140 55% 60% / .3), inset 0 0 10px -2px hsl(140 55% 58% / .35); }
+.qc-gface > b, .qc-face > b { right: -4px; bottom: -3px; min-width: 0; padding: 0 4px; border-radius: 6px; background: rgba(12, 11, 20, .9); color: hsl(38 90% 74%); border: 1px solid hsl(38 70% 58% / .55); font-size: 9.5px; font-weight: 700; line-height: 12px; letter-spacing: .02em; box-shadow: 0 2px 6px -2px rgba(0, 0, 0, .7); }
+.qc-gface.is-mob > b { background: rgba(12, 11, 20, .9); color: hsl(355 90% 78%); border-color: hsl(355 70% 62% / .55); }
+.qc-face > b { color: hsl(140 60% 74%); border-color: hsl(140 50% 55% / .55); }
+@media (prefers-reduced-motion: reduce) { .qc-gface, .qc-face { transition: none; } }
+
+/* 보상 "…" 정보 창(2026-12-10 사용자 요청): EXP·메소 알약, 받는 방식(모두·무작위 하나·골라서 하나)별 묶음. */
+.rt-head.is-reward { margin-bottom: 2px; }
+.rt-rw-nums { display: flex; flex-wrap: wrap; gap: 5px; margin: 2px 0 6px; }
+.rt-rw-pill { padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums; background: hsl(140 55% 50% / .12); border: 1px solid hsl(140 55% 55% / .35); color: hsl(140 60% 76%); }
+.rt-rw-pill.is-meso { background: hsl(42 85% 55% / .12); border-color: hsl(42 85% 60% / .35); color: hsl(42 90% 74%); }
+.rt-rw-method { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 2px; color: var(--muted); font-size: 10.5px; }
+.rt-rw-method:first-child { margin-top: 0; }
+.rt-rw-method span { padding: 0 6px; border-radius: 6px; font-weight: 800; color: hsl(140 60% 76%); background: hsl(140 55% 50% / .14); border: 1px solid hsl(140 55% 55% / .3); }
+.qc-face.is-more { cursor: var(--cur-help); }
+.qc-face.is-more:hover, .qc-face.is-more:focus-visible { border-color: hsl(140 55% 60% / .8); background: hsl(140 55% 50% / .1); outline: none; }
+.rt-conds.is-dense { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 10px; }
+.rt-conds.is-dense li { grid-template-columns: 24px minmax(0, 1fr) auto; gap: 6px; padding: 1px 0; }
+.rt-conds.is-dense .rt-cond-art { width: 24px; height: 24px; border-radius: 7px; }
+.rt-conds.is-dense .rt-cond-art img { max-width: 22px; max-height: 22px; }
+.rt-conds.is-dense .rt-cond-name { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.rt-tip:has(.rt-conds.is-dense) { max-width: min(460px, calc(100vw - 16px)); }

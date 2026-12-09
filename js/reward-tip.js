@@ -85,12 +85,13 @@ function monsterHtml(m) {
 let conditionsOf = null; // 퀘스트 번호 → Promise<html> (화면이 넘겨준다)
 
 function showConditions(anchor) {
-  const sid = anchor.dataset.condTip;
-  tip.innerHTML = `<div class="rt-head is-cond"><span class="rt-title"><b>완료 조건</b><small>${escapeHtml(anchor.dataset.condName || "")}</small></span></div><div class="rt-body" data-rt-body><p class="rt-note is-loading">조건을 불러오는 중…</p></div>`;
+  // data-cond-kind="rewards" 면 같은 창에 보상 전체(받는 방식 포함)를 보인다. 2026-12-10 사용자 요청.
+  const sid = anchor.dataset.condTip, rewards = anchor.dataset.condKind === "rewards", word = rewards ? "보상" : "조건";
+  tip.innerHTML = `<div class="rt-head ${rewards ? "is-reward" : "is-cond"}"><span class="rt-title"><b>${rewards ? "보상 전체" : "완료 조건"}</b><small>${escapeHtml(anchor.dataset.condName || "")}</small></span></div><div class="rt-body" data-rt-body><p class="rt-note is-loading">${word}을 불러오는 중…</p></div>`;
   const my = loadId;
-  void Promise.resolve(conditionsOf?.(sid)).catch(() => null).then(html => {
+  void Promise.resolve(conditionsOf?.(sid, rewards ? "rewards" : "conditions")).catch(() => null).then(html => {
     if (my !== loadId || current !== anchor || !tip) return;
-    tip.querySelector("[data-rt-body]").innerHTML = html || `<p class="rt-note">조건 정보를 불러오지 못했어요.</p>`;
+    tip.querySelector("[data-rt-body]").innerHTML = html || `<p class="rt-note">${word} 정보를 불러오지 못했어요.</p>`;
     place(anchor);
   });
 }

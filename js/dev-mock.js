@@ -751,7 +751,7 @@ const RPCS = {
     const lv=Number(p_level)>=1?Number(p_level):null, live=mockQuests().filter(t=>!t.deleted_at), chains=mockQuestChains(live);
     const done=new Set(rowsOf("character_catalog_quests").filter(r=>p_character_id&&r.character_id===p_character_id).map(r=>Number(r.quest_source_id)));
     return live.filter(t=>chains.get(t.source_id)?.root===Number(p_root)).map(t=>({t,m:chains.get(t.source_id)})).sort((a,b)=>a.m.step-b.m.step||(a.t.min_level??999)-(b.t.min_level??999)||a.t.source_id-b.t.source_id)
-      .map(({t,m})=>({source_id:t.source_id,name:t.name,min_level:t.min_level,max_level:t.max_level,region:t.region,start_npc:t.start_npc,jobs:t.jobs,reward_exp:t.reward_exp,condition_count:t.conditions.length,conditions:t.conditions.slice(0,6),step:m.step,first:m.first===t.source_id,done:done.has(t.source_id),hit:mockQuestHit(t,p_query,lv),ok:questForJob(t,mockQuestJobIds(p_character_id))}));
+      .map(({t,m})=>({source_id:t.source_id,name:t.name,min_level:t.min_level,max_level:t.max_level,region:t.region,start_npc:t.start_npc,jobs:t.jobs,reward_exp:t.reward_exp,reward_meso:t.reward_meso,reward_count:t.reward_items.length,rewards:t.reward_items.slice(0,4),condition_count:t.conditions.length,conditions:t.conditions.slice(0,6),step:m.step,first:m.first===t.source_id,done:done.has(t.source_id),hit:mockQuestHit(t,p_query,lv),ok:questForJob(t,mockQuestJobIds(p_character_id))}));
   },
   catalog_quest_detail({p_id=null,p_source_id=null}={}) {
     const all=mockQuests().filter(x=>!x.deleted_at), t=all.find(x=>x.id===p_id||(p_source_id!=null&&x.source_id===Number(p_source_id)));

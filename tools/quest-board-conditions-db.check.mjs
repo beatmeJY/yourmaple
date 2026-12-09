@@ -82,4 +82,17 @@ assert.equal((await db.query("select count(*)::int n from catalog_import_private
 const fresh = new PGlite();
 await fresh.exec("create schema catalog_import_private; create table catalog_import_private.completed_migrations(name text primary key);");
 await assert.rejects(fresh.exec(sql103), /093/);
-console.log("퀘스트 목록 조건(103): 아이템·몬스터 개수·앞 6개·묶음 펼침·093 결과 그대로·비로그인·재실행·093 전 멈춤 통과");
+// 109: 펼친 묶음에도 보상(메소·아이템 앞 4개·개수). 2026-12-10
+const items109 = [2000000, 2000001, 2000002, 2000003, 2000004].map((i, k) => ({ i, c: k === 0 ? 5 : 1 }));
+await db.query("update public.catalog_quests set reward_meso=1500, reward_items=$1 where source_id=8", [JSON.stringify(items109)]);
+const sql109 = fs.readFileSync("sql/109_quest_chain_rewards.sql", "utf8");
+await db.exec(sql109); await db.exec(sql109);
+const chain109 = (await db.query("select public.catalog_quest_chain($1) r", [root])).rows[0].r;
+const r8 = chain109.find(x => x.source_id === 8);
+assert.equal(r8.reward_meso, 1500); assert.equal(r8.reward_count, 5); assert.equal(r8.rewards.length, 4, "앞 4개만");
+assert.deepEqual(r8.rewards[0], { i: 2000000, c: 5 });
+assert.equal(r8.conditions.length, 6, "103 의 조건은 그대로");
+assert.deepEqual(chain109.find(x => x.source_id === 9).rewards, []);
+await fresh.exec("rollback"); // 앞 103 실패로 멈춘 트랜잭션을 정리한다
+await assert.rejects(fresh.exec(sql109), /103/);
+console.log("퀘스트 목록 조건(103): 아이템·몬스터 개수·앞 6개·묶음 펼침·093 결과 그대로·비로그인·재실행·093 전 멈춤, 109 묶음 보상 통과");

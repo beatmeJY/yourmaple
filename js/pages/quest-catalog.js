@@ -81,9 +81,10 @@ function rewardTipAttrs(x) {
 }
 
 // 완료 조건 정보 창: 퀘스트 상세(캐시됨)에서 조건을 읽어 "단단한 뿔 100개"처럼 그림과 함께. 2026-12-09 사용자 요청.
-async function conditionTipHtml(sid) {
+async function conditionTipHtml(sid, kind = "conditions") {
   const out = await catalogRpc("catalog_quest_detail", { p_source_id: Number(sid) });
   if (out.error) return "";
+  if (kind === "rewards") return rewardTipHtml(out.data ?? {});
   const list = out.data?.conditions ?? [];
   if (!list.length) return `<p class="rt-note">모을 것·잡을 것이 없어요.</p>`;
   return `<ul class="rt-conds">${list.map(x => {
@@ -92,6 +93,19 @@ async function conditionTipHtml(sid) {
     const count = part.kind === "monster" ? `${formatCount(n)}마리` : `${formatCount(n)}개`;
     return `<li><span class="rt-cond-art">${part.art || initial(part.name)}</span><span class="rt-cond-name">${escapeHtml(part.name)}${part.kind === "monster" ? `<small>${part.level != null ? `Lv.${escapeHtml(formatCount(part.level))} ` : ""}몬스터</small>` : ""}</span><b>${escapeHtml(count)}</b></li>`;
   }).join("")}</ul>`;
+}
+
+// 보상 "…"에 마우스를 올리면 뜨는 보상 전체: EXP·메소와 아이템을 받는 방식(모두·무작위 하나·골라서 하나)별로 묶는다.
+// 상세 화면 rewardList 와 같은 규칙(항목의 r=그중 하나, j=맞는 직업만). 2026-12-10 사용자 요청.
+function rewardTipHtml(data) {
+  const q = data.quest ?? {}, items = data.rewards ?? [];
+  const nums = [q.reward_exp ? `<span class="rt-rw-pill is-exp">EXP ${escapeHtml(formatCount(q.reward_exp))}</span>` : "", q.reward_meso ? `<span class="rt-rw-pill is-meso">${escapeHtml(formatCount(q.reward_meso))} 메소</span>` : ""].join("");
+  const row = x => { const part = entryParts(x, 32); const tags = [x.j ? "맞는 직업만" : ""].filter(Boolean);
+    return `<li><span class="rt-cond-art">${part.art || initial(part.name)}</span><span class="rt-cond-name">${escapeHtml(part.name)}${tags.length ? `<small>${escapeHtml(tags.join(" · "))}</small>` : ""}</span>${Number(x.c ?? 1) > 1 ? `<b>×${escapeHtml(formatCount(Number(x.c)))}</b>` : ""}</li>`; };
+  // 7개 이상이면 두 줄 칸으로 촘촘하게(창이 화면 밖으로 길어지지 않게).
+  const group = (m, list) => `<p class="rt-rw-method"><span>${escapeHtml(METHOD[m]?.[0] ?? "보상 아이템")}</span>${escapeHtml(METHOD[m]?.[1] ?? "")}</p><ul class="rt-conds${list.length > 6 ? " is-dense" : ""}">${list.map(row).join("")}</ul>`;
+  const body = items.length ? rewardList(q.reward_method, items, group) : `<p class="rt-note">보상 아이템은 없어요.</p>`;
+  return `${nums ? `<div class="rt-rw-nums">${nums}</div>` : ""}${body}`;
 }
 
 // 목록 줄의 완료 조건(2026-12-09 사용자 요청, sql/103): 모을 아이템·잡을 몬스터 그림 + 개수 배지.
@@ -561,17 +575,22 @@ export async function render(root) {
   await load();
 }
 
+// 보상 아이템 그림(max개까지, 넘치면 "…"), 2개 이상이면 귀퉁이 ×개수. 목록 줄·펼친 단계 카드 공용. 2026-12-10
+function rewardFaces(q, max, more = Math.max(0, (q.reward_count ?? 0) - (q.rewards?.length ?? 0))) {
+  const rewardName = x => `${x.n ?? "아이템"}${x.c > 1 ? ` ×${x.c}` : ""}`;
+  const shownItems = (q.rewards ?? []).slice(0, max), restItems = (q.rewards ?? []).slice(max);
+  const restTip = [...restItems.map(rewardName), more ? `외 ${formatCount(more)}개` : ""].filter(Boolean).join(", ");
+  return shownItems.map(x => `<span class="qc-face"${rewardTipAttrs(x)} aria-label="${escapeHtml(rewardName(x))}">${apiImage("item", x.i, x.v, "qc-entry-image", 28) || initial(x.n)}${x.c > 1 ? `<b>×${escapeHtml(formatCount(x.c))}</b>` : ""}</span>`).join("")
+    + (restTip ? `<span class="qc-face is-more" data-cond-tip="${escapeHtml(String(q.source_id))}" data-cond-kind="rewards" data-cond-name="${escapeHtml(q.name ?? "")}" tabindex="0" aria-label="보상 전체 보기: ${escapeHtml(restTip)}">…</span>` : "");
+}
+
 function questCard(q, index, checkable = false, chips = null) {
   const jobs = questJobText(q.jobs, 3);
   const more = Math.max(0, (q.reward_count ?? 0) - (q.rewards?.length ?? 0));
   const pills = [q.reward_exp ? `<span class="qc-pill is-exp">EXP ${escapeHtml(formatCount(q.reward_exp))}</span>` : "", q.reward_meso ? `<span class="qc-pill is-meso">${escapeHtml(formatCount(q.reward_meso))} 메소</span>` : ""].join("");
   // 보상 아이템은 3개까지 그림, 넘치면 "…"(마우스를 올리면 나머지 이름). 2026-12-09 사용자 요청.
   // 2개 이상 주는 아이템은 그림 귀퉁이에 ×개수, 보상 묶음 앞에 "보상" 꼬리표(조건과 색으로 구분). 2026-12-10 사용자 요청.
-  const rewardName = x => `${x.n ?? "아이템"}${x.c > 1 ? ` ×${x.c}` : ""}`;
-  const shownItems = (q.rewards ?? []).slice(0, 3), restItems = (q.rewards ?? []).slice(3);
-  const restTip = [...restItems.map(rewardName), more ? `외 ${formatCount(more)}개` : ""].filter(Boolean).join(", ");
-  const items = shownItems.map(x => `<span class="qc-face"${rewardTipAttrs(x)} aria-label="${escapeHtml(rewardName(x))}">${apiImage("item", x.i, x.v, "qc-entry-image", 28) || initial(x.n)}${x.c > 1 ? `<b>×${escapeHtml(formatCount(x.c))}</b>` : ""}</span>`).join("")
-    + (restTip ? `<span class="qc-face is-more" title="${escapeHtml(restTip)}" aria-label="보상 더: ${escapeHtml(restTip)}">…</span>` : "");
+  const items = rewardFaces(q, 3, more);
   const done = checkable && q.done;
   return `<div class="qc-cell${checkable && !chips ? " has-check" : ""}${chips ? " has-chips" : ""}${done ? " is-done" : ""}${q.ok === false ? " is-other-job" : ""}" style="--i:${Math.min(index, 16)}"><a class="qc-card ym-glass" href="${questHref(q)}">
     <span class="qc-card-top"><span class="qc-lv">${escapeHtml(levelText(q))}</span>${npcTag(q.start_npc)}${regionHtml(q)}${q.chain ? `<span class="qc-chain-mark" title="이어지는 퀘스트가 있어요" aria-label="연속 퀘스트">연속</span>` : ""}${q.ok === false ? `<span class="qc-other-job" title="고른 캐릭터의 직업으로는 깰 수 없어요">다른 직업</span>` : ""}</span>
@@ -634,12 +653,19 @@ function chainBody(members, checkable, region, busy, filtered, popSid, chips = n
   }).join("");
   return `<ol class="qc-chain-steps">${strip}${cards || `<li class="qc-chain-allclear">이 연속 퀘스트를 모두 깼어요!</li>`}</ol>`;
 }
+// 펼친 단계 카드의 보상 줄(sql/109 전에는 EXP 만): 초록 "보상" 꼬리표·EXP·메소·아이템 그림. 2026-12-10 사용자 제보.
+function cmReward(m) {
+  const items = Array.isArray(m.rewards) ? rewardFaces(m, 4) : "";
+  const pills = [m.reward_exp ? `<span class="qc-pill is-exp">EXP ${escapeHtml(formatCount(m.reward_exp))}</span>` : "", m.reward_meso ? `<span class="qc-pill is-meso">${escapeHtml(formatCount(m.reward_meso))} 메소</span>` : ""].join("");
+  if (!pills && !items) return "";
+  return `<span class="qc-card-foot has-tag qc-cm-reward"><span class="qc-goal-tag is-reward" aria-hidden="true">보상</span>${pills ? `<span class="qc-card-pills">${pills}</span>` : ""}${items ? `<span class="qc-card-faces">${items}</span>` : ""}</span>`;
+}
 function chainMember(m, checkable, region, busy, filtered, chips = null) {
   const other = (m.region ?? "") !== region;
   const sub = [m.start_npc?.n ? escapeHtml(m.start_npc.n) : "", other ? `<em>${escapeHtml(m.region || "지역 없음")}</em>` : ""].filter(Boolean).join(" · ");
   return `<div class="qc-cm${filtered && m.hit ? " is-hit" : ""}">
     <span class="qc-cm-face">${m.start_npc ? npcImage(m.start_npc, 30) || initial(m.start_npc.n) : initial(m.name)}</span>
-    <a class="qc-cm-link" href="${questHref(m)}"><b title="${escapeHtml(m.name)}">${escapeHtml(m.name)}</b><small><span class="qc-cm-lv">${escapeHtml(levelText(m))}</span>${sub ? ` · ${sub}` : ""}</small>${m.reward_exp ? `<span class="qc-cm-exp">EXP ${escapeHtml(formatCount(m.reward_exp))}</span>` : ""}${Array.isArray(m.conditions) ? conditionFaces(m, 4) : ""}</a>
+    <a class="qc-cm-link" href="${questHref(m)}"><b title="${escapeHtml(m.name)}">${escapeHtml(m.name)}</b><small><span class="qc-cm-lv">${escapeHtml(levelText(m))}</span>${sub ? ` · ${sub}` : ""}</small>${Array.isArray(m.conditions) ? conditionFaces(m, 4) : ""}${cmReward(m)}</a>
     ${chips ? charChips(m, chips) : checkable ? checkButton(m, false, busyQuest(busy, m.source_id)) : ""}</div>`;
 }
 
