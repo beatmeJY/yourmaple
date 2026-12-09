@@ -32,7 +32,7 @@ function createTransportWidget() {
       </article>
       <article class="transport-card" data-ship-card>
         <div class="transport-card-title">${shipIcon}<h2>배 시간표</h2><span data-ship-badge></span></div>
-        <strong data-ship-state></strong><p><span data-ship-next></span> <b data-ship-remain></b></p>
+        <label class="transport-route-label">노선<select data-ship-route aria-label="배 시간표 노선"><option value="10">오르비스 ↔ 루디브리엄·리프레·아리안트 (10분 간격)</option><option value="15">엘리니아 ↔ 오르비스 (15분 간격)</option></select></label><strong data-ship-state></strong><p><span data-ship-next></span> <b data-ship-remain></b></p>
         <div class="transport-times"><span>탑승 마감 <b data-ship-close></b></span><span>출발 <b data-ship-depart></b></span></div>
       </article>
       <p class="transport-note">배는 출발 1분 전 마감 · <span data-transit-source>기기 시각 기준</span></p>
@@ -51,7 +51,7 @@ function createTransportWidget() {
     clearTimeout(timer);
     if (!host.isConnected) return;
     const now = serverNow();
-    const { helios, ship } = transportState(now);
+    const { helios, ship } = transportState(now, Number(host.querySelector("[data-ship-route]").value));
     // 탑승할 수 있는 때는 "탑승 가능"(2026-10-28 사용자 요청, 이전 "탑승 중"·"대기 중")
     const shipLabel = { waiting: "출발함", boarding: "탑승 가능", closed: "탑승 마감" }[ship.phase];
     const miniHelios = helios.waiting ? "탑승 가능" : helios.direction === "up" ? "올라감" : "내려감";
@@ -84,6 +84,7 @@ function createTransportWidget() {
     paintSource();
     if (!document.hidden) timer = setTimeout(update, 1000 - (now % 1000));
   }
+  host.querySelector("[data-ship-route]").addEventListener("change", update);
   // 서버 시각을 받았으면 그 기준이라고 알리고, 기기 시계가 30초 넘게 어긋났으면 얼마나인지 보여 준다.
   const source = host.querySelector("[data-transit-source]");
   const skew = host.querySelector("[data-transit-skew]");

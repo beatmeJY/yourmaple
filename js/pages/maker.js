@@ -27,6 +27,7 @@ import {
   normalRefinePercent,
   reverseCraftCost,
   reverseExpectedValue,
+  reverseGemAttackBonus,
   reverseFairProof,
   enchantCraftCost,
   tierPrices,
@@ -337,11 +338,12 @@ const REVERSE_GRADE_COLORS = ["oklch(0.82 0.03 290)", "oklch(0.8 0.14 150)", "ok
 const REVERSE_MATERIAL_HUES = { orihalcon: 55, monster_b: 200, monster_a: 150, time_piece: 280 };
 
 function reverseMaterialRow(material, index) {
+  const bundled = material.id === "extra_materials";
   return `
     <label class="reverse-material-card" data-reverse-material="${material.id}" style="--hue:${REVERSE_MATERIAL_HUES[material.id] ?? 260};--i:${index}">
       <span class="reverse-material-icon" aria-hidden="true">${escapeHtml([...material.label][0])}</span>
-      <span class="reverse-material-name"><strong>${escapeHtml(material.label)}</strong><small>${formatCount(material.count)}개 · ${material.optional ? "선택 · 비우면 0메소" : "필수"}</small></span>
-      <span class="reverse-material-input"><span class="reverse-material-field"><input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="40" autocomplete="off" spellcheck="false" data-reverse-price="${material.id}" aria-label="${escapeHtml(material.label)} 개당 시세" placeholder="${material.optional ? "선택" : "필수"}" /><em>/개</em></span><small data-reverse-reading="${material.id}">메소</small></span>
+      <span class="reverse-material-name"><strong>${escapeHtml(material.label)}</strong><small>${bundled ? "오리할콘·하급 몬스터 결정 A/B · 선택" : `${formatCount(material.count)}개 · ${material.optional ? "선택 · 비우면 0메소" : "필수"}`}</small></span>
+      <span class="reverse-material-input"><span class="reverse-material-field"><input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="40" autocomplete="off" spellcheck="false" data-reverse-price="${material.id}" aria-label="${escapeHtml(material.label)} ${bundled ? "1회 제작 합계" : "개당 시세"}" placeholder="${material.optional ? "선택" : "필수"}" /><em>/${bundled ? "회" : "개"}</em></span><small data-reverse-reading="${material.id}">메소</small></span>
       <b data-reverse-total="${material.id}">-</b>
     </label>
   `;
@@ -389,7 +391,7 @@ function reverseCalculatorHtml() {
       <div class="reverse-columns">
         <section class="reverse-panel reverse-material-panel">
           <div class="reverse-panel-title"><span>01</span><div><strong>재료</strong><small>시간조각과 상급 재료 3개는 필수예요. 나머지는 비우면 0메소로 계산해요.</small></div></div>
-          <div class="reverse-material-grid">${REVERSE_RECIPE.filter((material) => !material.id.startsWith("high_")).map(reverseMaterialRow).join("")}</div>
+          <div class="reverse-material-grid">${[...REVERSE_RECIPE.filter(material => material.id === "time_piece"), { optional: true, id: "extra_materials", label: "기타 재료비", count: 1n }].map(reverseMaterialRow).join("")}</div>
           ${reverseGemSelectorHtml()}
           <div class="reverse-receipt reverse-fixed-panel" aria-label="고정 제작 비용">
             <div><span>기본 제작비</span><b>${formatCount(REVERSE_BASE_FEE)}</b></div>
@@ -518,7 +520,7 @@ function countText(value) {
 function reverseProofHtml(craftResult, proof, statName, baseAttack) {
   if (!proof) return `<p class="reverse-proof-wait">재료 시세를 모두 적으면 숫자로 채워져요. 지금 비어 있는 재료: ${craftResult.rows.filter((row) => row.unitPrice == null).map((row) => escapeHtml(row.label)).join(" · ") || "-"}</p>`;
   const materialLines = craftResult.rows
-    .map((row) => `<div><span>${escapeHtml(row.label)} <small>${formatCount(row.unitPrice ?? 0n)} × ${formatCount(row.count)}</small></span><b>${meso(row.cost)}</b></div>`)
+    .map((row) => `<div><span>${escapeHtml(row.label)} <small>${row.id === "extra_materials" ? "1회 합계 · 선택" : `${formatCount(row.unitPrice ?? 0n)} × ${formatCount(row.count)}`}</small></span><b>${meso(row.cost)}</b></div>`)
     .join("");
   const optionRows = proof.rows
     .map((row, index) => {
@@ -1580,7 +1582,12 @@ export async function render(root, mode = "gem") {
   function updateReverseExpectedValue(craftResult, useCatalyst = true) {
     const baseInput = reverseCalculator.querySelector("[data-reverse-base-attack]");
     const baseParsed = readBig(baseInput.value, "정옵 공격력", 0n);
-    const baseAttack = baseParsed.value ?? null;
+    const weaponStat = reverseWeaponStat(pickedReverseWeapon());
+    const gemBonus = reverseGemAttackBonus(reverseHighSelections, weaponStat.magic);
+    const baseAttack = baseParsed.value == null ? null : baseParsed.value + gemBonus;
+    baseInput.closest("label").querySelector("small").textContent = gemBonus
+      ? "상급 다이아몬드 +3 확정 적용 · 촉진제 결과 +0~+5는 별도"
+      : "보석 적용 전 정옵을 입력해 주세요. +1~+5 결과가 채워져요.";
     const outcomePrices = {};
     for (const input of reverseCalculator.querySelectorAll("[data-reverse-output-price]")) {
       const parsed = readBig(input.value, `+${input.dataset.reverseOutputPrice} 시장가`, 0n);

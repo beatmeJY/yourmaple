@@ -1,0 +1,3 @@
+import assert from 'node:assert/strict';import {isExactMapMatch,compareExactMaps} from './map-search.js';
+const city={source_id:101000000,name:'엘리니아'},field={source_id:101000001,name:'엘리니아 남쪽 숲'},prefixed={source_id:130000000,name:'퀸스로드 : 에레브'};
+assert.deepEqual([field,city].sort((a,b)=>compareExactMaps(a,b,'엘 리 니 아')),[city,field]);assert.equal(isExactMapMatch(prefixed,'에레브'),true);assert.equal(isExactMapMatch(city,'101000000'),true);assert.equal(isExactMapMatch(city,''),false);assert.equal(isExactMapMatch(field,'엘리니아'),false);assert.equal(compareExactMaps(field,city,''),0);console.log('맵 정확검색: 마을/접두사/맵번호·공백·빈검색 유지 통과');

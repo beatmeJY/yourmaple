@@ -196,3 +196,21 @@ assert.equal(maker.reverseCraftCost({...requiredReverse, orihalcon:100n}).attemp
   assert.equal(proof.roundingGap, -15n);
   assert.equal(maker.reverseFairProof(null), null);
 }
+
+// 기타 재료비는 1회 합계이며, 비우면0. 개별 단가와 중복 가산하지 않는다.
+assert.equal(maker.reverseCraftCost({...requiredReverse,extra_materials:null}).attemptCost,47715000n);
+assert.equal(maker.reverseCraftCost({...requiredReverse,extra_materials:100000n}).attemptCost,47815000n);
+assert.equal(maker.reverseCraftCost({...requiredReverse,extra_materials:0n,orihalcon:999999n,monster_a:999999n,monster_b:999999n}).attemptCost,47715000n);
+assert.equal(maker.reverseCraftCost({...requiredReverse,time_piece:null,extra_materials:0n}).complete,false);
+assert.equal(maker.reverseCraftCost({...requiredReverse,high_2:null,extra_materials:0n}).complete,false);
+assert.equal(maker.reverseCraftCost({...requiredReverse,extra_materials:100000n},false).attemptCost,47500000n);
+
+// 다이아몬드는 비용·확률을 추가하지 않고 결과 공격력만 확정 이동합니다.
+assert.equal(maker.reverseGemAttackBonus(["diamond", "topaz"]), 3n);
+assert.equal(maker.reverseGemAttackBonus(["topaz"]), 0n);
+assert.equal(maker.reverseGemAttackBonus(["diamond"], true), 0n);
+const diamondValue = maker.reverseExpectedValue(120n + maker.reverseGemAttackBonus(["diamond"]), {}, 1000000n);
+const plainValue = maker.reverseExpectedValue(120n, {}, 1000000n);
+assert.deepEqual(diamondValue.rows.map(row => row.attack), [123n,124n,125n,126n,127n,128n,null]);
+assert.deepEqual(diamondValue.rows.map(row => row.fairPrice), plainValue.rows.map(row => row.fairPrice));
+assert.deepEqual(diamondValue.rows.map(row => row.basisPoints), plainValue.rows.map(row => row.basisPoints));

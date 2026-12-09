@@ -146,5 +146,13 @@ const noMobs=(await search({q:"101030000"})).rows[0];
 assert.equal(noMobs.monster_count,0);assert.deepEqual(noMobs.monsters,[]);assert.equal(noMobs.min_level,null);
 assert.equal((await search({q:"페리온"})).total,1);
 assert.ok((await search({q:"달팽이"})).total>0,"몬스터 이름 검색 유지");
+// 정확한 마을이 몬스터가 없어 2페이지로 밀리던 사례: 페이지 나누기 전에 우선 정렬.
+await db.exec(`insert into catalog_maps(source_id,name,street_name)values(101000000,'엘리니아','엘리니아'),(130000000,'퀸스로드 : 에레브','에레브');
+insert into catalog_maps(source_id,name,street_name)select 900100000+i,'엘리니아 관련 숲 '||i,'엘리니아' from generate_series(1,30)i;
+insert into catalog_map_monsters(map_id,monster_id,source)select m.id,mo.id,'collected' from catalog_maps m,catalog_monsters mo where m.source_id between 900100001 and 900100030 and mo.source_id='100100';`);
+assert.ok(!(await search({q:'엘리니아'})).rows.some(m=>m.source_id===101000000),'기존 정렬은 몬스터 없는 정확한 마을을 다음 페이지로 밀어냄');
+const exactSql=fs.readFileSync('sql/097_map_exact_search_first.sql','utf8');await db.exec(exactSql);await db.exec(exactSql);
+assert.equal((await search({q:'엘리니아'})).rows[0].source_id,101000000);assert.equal((await search({q:'엘 리 니 아'})).rows[0].source_id,101000000);assert.equal((await search({q:'에레브'})).rows[0].source_id,130000000);assert.equal((await search({q:'101000000'})).rows[0].source_id,101000000);
+const first=(await search({q:'엘리니아'})),second=(await search({q:'엘리니아',page:1}));assert.equal(first.total,31);assert.equal(first.rows.length,24);assert.equal(second.rows.length,7);assert.equal(new Set([...first.rows,...second.rows].map(m=>m.source_id)).size,31);assert.equal((await search({q:'엘리니아',street:'없음'})).total,0,'지역 필터 유지');
 await db.close();
 console.log("map-catalog(sql/076): 공개 목록·검색·지역·상세·몬스터의 맵, 직접 쓰기 거절, 관리자 수정·버전·이력, 다시 등록·연결 맞추기·재실행 통과");

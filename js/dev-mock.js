@@ -1,3 +1,4 @@
+import { compareExactMaps } from "./map-search.js";
 // 로컬 전용 가짜 DB(2026-10-20 사용자 요청): Google·Discord 로그인 없이 화면을 확인한다.
 // 127.0.0.1·localhost 에서 주소에 ?mock(로그인된 상태) 또는 ?mock=guest(로그인 전)를 붙이면 켜진다. ?mock=0 이면 끈다.
 // ?mock=reset 은 샘플 데이터로 다시 시작한다. 데이터는 이 브라우저 localStorage(ym-mock-db)에만 저장되고 실제 Supabase 는 부르지 않는다.
@@ -616,7 +617,7 @@ const RPCS = {
   catalog_search_maps({p_query="",p_street="",p_page=0}={}) {
     const norm=v=>String(v??"").replace(/\s+/g,"").toLowerCase(), q=norm(p_query);
     const matched=mockMaps().map(m=>({...m,...mapMonsters(m.id)})).filter(m=>(!q||norm(m.name).includes(q)||norm(m.street_name).includes(q)||String(m.source_id)===p_query.trim()||m.all.some(x=>norm(x.name).includes(q))));
-    const filtered=matched.filter(m=>!p_street||m.street_name===p_street).sort((a,b)=>(a.min_level??Infinity)-(b.min_level??Infinity)||a.name.localeCompare(b.name));
+    const filtered=matched.filter(m=>!p_street||m.street_name===p_street).sort((a,b)=>compareExactMaps(a,b,p_query)||(a.min_level??Infinity)-(b.min_level??Infinity)||a.name.localeCompare(b.name));
     const streets={};for(const m of matched)streets[m.street_name??""]=(streets[m.street_name??""]??0)+1;
     return {rows:filtered.slice(p_page*24,p_page*24+24).map(({all,portals:_p,spawns:_s,minimap,render,...m})=>({...m,image_v:minimap?.v??render?.v??null,monsters:all.slice(0,4)})),total:filtered.length,streets,revision:1};
   },

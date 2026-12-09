@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';import {travelGraph,TRAVEL_ROUTES,travelTimeLabel,travelScheduleLabel,seedPortalLocation} from './map-travel.js';import {shortestMapPath} from './map-path.js';
+const ids=[...new Set(TRAVEL_ROUTES.flatMap(r=>[r.a,r.b]).concat([100000000,103000000]))];
+const maps=ids.map(source_id=>({source_id,portals:[]}));
+let g=travelGraph(maps);
+assert.equal(shortestMapPath(g,101000000,200000000)[0].portal.travel.seconds,600);
+assert.deepEqual(shortestMapPath(g,101000000,200000000,{mode:'travel'}).map(s=>s.to.source_id),[130000000,200000000]);
+assert.equal(shortestMapPath(g,200000000,101000000,{mode:'travel'}).reduce((a,s)=>a+s.portal.travel.seconds,0),360);
+g=travelGraph(maps,{victoriaScroll:true});
+assert.equal(shortestMapPath(g,200000000,101000000,{mode:'travel'}).reduce((a,s)=>a+s.portal.travel.seconds,0),240);
+assert.equal(shortestMapPath(g,101000000,130000000,{mode:'travel'})[0].portal.travel.kind,'ship');
+assert.equal(shortestMapPath(travelGraph(maps),101010000,240010100),null);
+assert.equal(shortestMapPath(travelGraph(maps,{seed:true}),101010000,240010100)[0].portal.travel.kind,'seed');
+const raw=[{source_id:101010000,portals:[{to:240010100}]},{source_id:240010100,portals:[{to:101010000}]}];
+assert.equal(shortestMapPath(travelGraph(raw),101010000,240010100),null,'씨앗 연결이 공짜 도보로 새지 않아야 함');
+assert.equal(shortestMapPath(travelGraph(maps),200080200,200082100),null);
+assert.equal(shortestMapPath(travelGraph(maps,{towerScroll:true}),200080200,200082100).length,1);
+assert.equal(shortestMapPath(travelGraph(maps),250000000,251000000)[0].portal.travel.seconds,0);
+assert.equal(shortestMapPath(travelGraph(maps),230000000,251000000)[0].portal.travel.seconds,0);
+assert.equal(shortestMapPath(travelGraph(maps),200000000,250000000)[0].portal.travel.seconds,60);
+assert.equal(travelTimeLabel({seconds:null}),'이동 시간 미확인');assert.equal(travelTimeLabel({seconds:0}),'즉시 이동');
+assert.ok(travelScheduleLabel({interval:15}).includes('00·15·30·45'));assert.ok(travelScheduleLabel({kind:'ship'}).includes('미확인'));
+assert.deepEqual(maps,ids.map(source_id=>({source_id,portals:[]})));
+console.log('대륙 교통: 항로/시간·에레브 우회·주문서 단방향·씨앗/마법석 선택·무료도보 유출차단·표시 통과');
+
+const {mapPathOptions,pathMetrics}=await import('./map-path.js');
+const choices=mapPathOptions(travelGraph(maps),101000000,200000000);
+assert.equal(choices[0].seconds,360);assert.ok(choices.some(c=>c.seconds===600&&c.hops===1));
+assert.equal(new Set(choices.map(c=>JSON.stringify(c.steps.map(s=>[s.from.source_id,s.to.source_id,s.portal.n])))).size,choices.length);
+assert.ok(choices.length<=3);
+const hops=mapPathOptions(travelGraph(maps),101000000,200000000,{mode:'hops'});assert.equal(hops[0].hops,1);
+assert.deepEqual(mapPathOptions(travelGraph(maps),1,999),[]);
+assert.deepEqual(mapPathOptions(travelGraph(maps),101000000,101000000)[0].steps,[]);
+assert.equal(pathMetrics(choices[0].steps).walking,0);
+console.log('대안 경로: 에레브6분 추천/직행10분 대안·횟수우선·중복제거·최대3·미연결/동일맵 통과');
+
+const spare=mapPathOptions(travelGraph(maps,{victoriaScroll:true}),200000000,101000000);
+assert.ok(!spare.some(a=>spare.some(b=>a!==b&&b.seconds<=a.seconds&&b.hops<a.hops&&b.unknown<=a.unknown&&b.walking<=a.walking)));
+const uncertain=[{source_id:1,portals:[{to:2,n:'lift',travel:{kind:'elevator',seconds:null}},{to:3,n:'boat',travel:{kind:'ship',seconds:300}}]},{source_id:2,portals:[]},{source_id:3,portals:[{to:2,n:'walk'}]}];
+assert.equal(mapPathOptions(uncertain,1,2)[0].unknown,1,'시간 미상인 짧은 길 대신 확정시간 긴 우회를 무조건 추천하지 않는다');
+
+const seedPoint={n:'portal2',to:240010100,x:-1259,y:546};
+assert.equal(seedPortalLocation(101010000,240010100,[seedPoint]),seedPoint);
+assert.equal(seedPortalLocation(101010000,240010100,[{...seedPoint,u:true}]),null);
+assert.equal(seedPortalLocation(101010000,240010100,[seedPoint,seedPoint]),null);
+assert.equal(seedPortalLocation(200000000,240010100,[seedPoint]),null);
+assert.equal(seedPortalLocation(240010100,101010000,[{n:'elli00',to:101010000,x:938,y:267}]).n,'elli00');

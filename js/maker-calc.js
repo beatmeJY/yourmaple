@@ -315,7 +315,11 @@ export const REVERSE_CATALYST_ODDS = [
 
 /** 리버스 장비 1회 제작비와 파괴를 반복했을 때 완성품 1개당 평균 투입비 */
 export function reverseCraftCost(prices, useCatalyst = true) {
-  const rows = REVERSE_RECIPE.map((material) => {
+  // 새 화면은 부재료 3종의 1회 합계를 받는다. 기존 개별 단가 호출은 호환한다.
+  const recipe = Object.hasOwn(prices ?? {}, "extra_materials")
+    ? [{ optional: true, id: "extra_materials", label: "기타 재료비", count: 1n }, ...REVERSE_RECIPE.filter(material => !material.optional)]
+    : REVERSE_RECIPE;
+  const rows = recipe.map((material) => {
     const unitPrice = prices?.[material.id] ?? (material.optional ? 0n : null);
     return {
       ...material,
@@ -354,6 +358,11 @@ export function reverseFairProof(attemptCost) {
   });
   const totalRevenue = rows.reduce((sum, row) => sum + row.revenue, 0n);
   return { runs, optionCount, attemptCost, totalCost, share, rows, totalRevenue, roundingGap: totalRevenue - totalCost };
+}
+
+/** 상급 다이아몬드의 확정 공격력은 촉진제 확률과 별도로 더합니다. */
+export function reverseGemAttackBonus(selections, magic = false) {
+  return !magic && (selections ?? []).includes("diamond") ? 3n : 0n;
 }
 
 /** 공격력별 실거래가에 촉진제 결과 확률을 적용한 제작 1회의 기대 판매가 */
