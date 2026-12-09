@@ -1,3 +1,4 @@
+import { eventOf, eventEnded } from "../events.js";
 import { canReviewCatalog } from "../catalog-review.js";
 import { sfx, burstAt } from "../effects.js";
 import { attachFaceUrls, faceMarkup } from "../character-face.js";
@@ -123,6 +124,7 @@ export async function render(root) {
 
   root.innerHTML = `
     <div class="mp-page">
+      ${eventEnded(eventOf("monster-park")) ? `<aside class="event-archive-note ym-glass"><span class="event-status">종료된 이벤트</span><p>2026년 11월 30일에 종료되었어요. 아래 계산은 당시 규칙을 참고하는 용도예요.</p><a href="/events/">이벤트 보관함 ↗</a></aside>` : ""}
       <header class="mp-head">
         <div class="mp-head-copy">
           <span class="mp-kicker">MONSTER PARK EVENT</span>

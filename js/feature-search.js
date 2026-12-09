@@ -1,3 +1,4 @@
+import { events, eventEnded } from "./events.js";
 import { navigate } from "./router.js";
 import { sfx } from "./effects.js";
 import { escapeHtml } from "./format.js";
@@ -14,6 +15,7 @@ const featureItems = () => [
     category.routes.map((route) => ({
       id: route.id,
       label: route.label,
+      aliases: route.aliases,
       category: category.label,
       hue: category.hue,
       glyph: category.glyph,
@@ -21,6 +23,7 @@ const featureItems = () => [
       quick: Boolean(route.quick),
     })),
   ),
+  ...events.map(event => ({ ...event, category: "이벤트", hue: 295, glyph: "✦", eventStatus: eventEnded(event) ? "종료" : "진행 중" })),
 ];
 
 function normalize(text) {
@@ -31,7 +34,7 @@ export function searchFeatures(query) {
   const key = normalize(query);
   const items = featureItems();
   if (!key) return items;
-  return items.filter((item) => normalize(`${item.label}${item.category}`).includes(key));
+  return items.filter((item) => normalize(`${item.label}${item.category}${(item.aliases ?? []).join(" ")}${item.eventStatus ?? ""}`).includes(key));
 }
 
 let active = 0;
@@ -52,7 +55,7 @@ function paint(results) {
     .map(
       (item, index) => `<button type="button" class="feature-search-item${index === active ? " is-active" : ""}" data-feature-go="${item.id}"${item.quick ? ' data-quick="true"' : ""} role="option" aria-selected="${index === active}" style="--hue:${item.hue}">
         <span class="feature-search-glyph${item.icon ? " is-icon" : String(item.glyph).length > 1 ? " is-small" : ""}" aria-hidden="true">${item.icon ? glyphInner(item) : escapeHtml(item.glyph)}</span>
-        <span class="feature-search-copy"><strong>${escapeHtml(item.label)}</strong>${item.category ? `<span>${escapeHtml(item.category)}</span>` : ""}</span>
+        <span class="feature-search-copy"><strong>${escapeHtml(item.label)}${item.eventStatus ? `<em class="feature-event-status">${item.eventStatus}</em>` : ""}</strong>${item.category ? `<span>${escapeHtml(item.category)}</span>` : ""}</span>
       </button>`,
     )
     .join("");

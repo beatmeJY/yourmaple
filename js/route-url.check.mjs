@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { itemSlugFromPath, legacyRoute, monsterSlugFromPath, routeFromPath, routePath } from "./route-url.js";
 
-for (const id of ["dashboard", "dojo", "level-plan", "item-catalog", "trades", "transport"]) {
+for (const id of ["dashboard", "dojo", "level-plan", "item-catalog", "trades", "transport", "events"]) {
   const path = routePath(id);
   assert.equal(routeFromPath(path), id);
   assert.ok(existsSync(new URL(`..${path}index.html`, import.meta.url)), path);

@@ -6,7 +6,8 @@
 // admin: true는 아직 완성되지 않아 관리자(도감 검토 운영자) 계정에만 보입니다(2026-11-23 사용자 요청. 맵은 2026-11-29, 퀘스트는 2026-12-07 공개).
 //   운영 주소에서 관리자가 아니면 메뉴·검색·홈에서 빠지고 주소로 열어도 홈으로 갑니다. 로컬·?dev 에서는 늘 보입니다.
 //   관리자 여부는 로그인 뒤 main.js 가 확인해 setAdminMode 로 알려 줍니다.
-// until: "YYYY-MM-DD"는 이벤트 화면이라 그날(서울)이 지나면 운영 주소에서 숨깁니다(몬스터파크, 2026-10-27).
+// 이벤트는 보관함에 모으고, 기간이 지나도 개별 주소와 검색은 유지한다.
+import { events } from "./events.js";
 import { devMode } from "./dev-mode.js";
 import { accountMenuFaceUrl } from "./profile.js";
 import { escapeHtml } from "./format.js";
@@ -16,7 +17,7 @@ export const homeRoute = { id: "dashboard", label: "홈", glyph: "⌂" };
 const allCategories = [
   { id: "account", label: "계정·캐릭", glyph: "캐", icon: "img/account-default-1.png", hue: 295, routes: [{ id: "characters", label: "캐릭터 관리" }, { id: "homework", label: "숙제 체크리스트" }] },
   { id: "hunt", label: "경험치·사냥터", glyph: "EXP", icon: "img/exp-coupon-3x.png", hue: 150, routes: [{ id: "hunts", label: "사냥 기록" }, { id: "level-plan", label: "레벨업 계산" }] },
-  { id: "event", label: "몬스터파크 계산기", glyph: "MP", icon: "img/monster-park.png", hue: 120, routes: [{ id: "monster-park", label: "몬스터파크 계산기", until: "2026-11-30" }] },
+  { id: "event", label: "이벤트", glyph: "✦", hue: 295, routes: [{ id: "events", label: "이벤트 보관함" }] },
   { id: "dojo", label: "무릉도장", glyph: "武", icon: "img/dojo-icon.png", hue: 25, routes: [{ id: "dojo", label: "층별 기록 · 허리띠 시세" }] },
   { id: "maker", label: "메이커", glyph: "◆", icon: "img/maker-icon.png", hue: 210, routes: [{ id: "maker", label: "보석 제작" }, { id: "maker-craft", label: "리버스 제작" }, { id: "maker-enchant", label: "장비 옵션 부여" }] },
   { id: "enhance", label: "강화", glyph: "⚒", icon: "img/enhance-icon.png", hue: 285, routes: [{ id: "chaos-scroll", label: "혼돈의 주문서" }, { id: "enhance", label: "강화 계산", dev: true }] },
@@ -27,7 +28,7 @@ const allCategories = [
   // 물약 효율 순위(2026-11-28 사용자 요청).
   { id: "potion", label: "물약 효율", glyph: "물", icon: "https://maplestory.io/api/gms/100/item/2000000/icon?resize=2", hue: 15, routes: [{ id: "potions", label: "물약 효율" }] },
   // 현금·메소·포인트 가치 비교(2026-11-28 사용자 요청).
-  { id: "money", label: "현금·메소 계산", glyph: "₩", icon: "img/meso-bundle.png", hue: 55, routes: [{ id: "meso-point", label: "현금·메소·포인트" }] },
+  { id: "money", label: "메포 비율 계산", glyph: "₩", icon: "https://maplestory.io/api/gms/200/item/5680148/icon?resize=2", hue: 55, routes: [{ id: "meso-point", label: "메포 비율 계산", aliases: ["현금", "메소", "메이플포인트", "월코"] }] },
   // 거래 내역은 아이템 정보 아래(2026-11-23 사용자 요청).
   { id: "trade", label: "거래 내역", glyph: "⇄", icon: "img/trade-icon.png", hue: 180, routes: [{ id: "trades", label: "거래 내역" }] },
   { id: "memo", label: "메모", glyph: "✎", hue: 340, routes: [{ id: "notes", label: "메모" }] },
@@ -35,9 +36,8 @@ const allCategories = [
   { id: "link", label: "링크", glyph: "↗", hue: 260, routes: [{ id: "links", label: "링크", quick: true }] },
 ];
 
-const seoulToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 let adminMode = false;
-const hiddenRoute = (route) => !devMode && (route.dev || (route.admin && !adminMode) || (route.until && seoulToday > route.until));
+const hiddenRoute = (route) => !devMode && (route.dev || (route.admin && !adminMode));
 
 const visibleCategories = () => allCategories
   .map((category) => ({ ...category, routes: category.routes.filter((route) => !hiddenRoute(route)) }))
@@ -45,24 +45,24 @@ const visibleCategories = () => allCategories
 // 관리자 여부가 바뀌면 다시 계산한다(가져다 쓰는 쪽은 같은 이름으로 새 값을 본다).
 export let categories = visibleCategories();
 
-/** 숨긴 화면인지(운영 주소에서 dev 없이 연 경우, 기간이 끝난 이벤트 화면) */
+/** 숨긴 화면인지(운영 주소에서 dev 없이 연 경우, 개발 중·관리자 전용 화면) */
 export function isHiddenRoute(id) {
   return allCategories.some((category) => category.routes.some((route) => route.id === id && hiddenRoute(route)));
 }
 
-export let routes = [homeRoute, ...categories.flatMap((category) => category.routes)];
+export let routes = [homeRoute, ...categories.flatMap((category) => category.routes), ...events];
 
 /** 관리자 계정인지 알려 준다. 바뀌었으면 true(메뉴를 다시 그려야 함). */
 export function setAdminMode(on) {
   if (adminMode === Boolean(on)) return false;
   adminMode = Boolean(on);
   categories = visibleCategories();
-  routes = [homeRoute, ...categories.flatMap((category) => category.routes)];
+  routes = [homeRoute, ...categories.flatMap((category) => category.routes), ...events];
   return true;
 }
 
 export function categoryOf(routeId) {
-  return categories.find((category) => category.routes.some((route) => route.id === routeId)) ?? null;
+  return categories.find((category) => category.routes.some((route) => route.id === routeId) || (category.id === "event" && events.some(event => event.id === routeId))) ?? null;
 }
 
 /** 메뉴·홈·검색에 쓰는 분류 아이콘 안쪽: 그림(icon)이 있으면 그림, 없으면 글자(glyph) */

@@ -138,11 +138,11 @@ PAGES = [
     "steps": ["몬스터파크 계산 화면에서 레벨·경험치와 오늘 남은 입장을 적어요.", "마감 날 레벨과 날짜별 진행을 확인해요.", "로그인하면 캐릭터를 골라 '한 판 끝!'으로 경험치를 바로 저장하고, 숙제표 몬파 칸과도 이어져요."],
     "faq": [
       ("로그인해야 쓸 수 있나요?", "아니요. 레벨과 경험치를 직접 적으면 로그인 없이 계산돼요. 캐릭터에 저장할 때만 로그인해요."),
-      ("이벤트가 끝나면 어떻게 되나요?", "2026년 11월 30일이 마지막 입장일이에요. 그 뒤에는 계산 화면이 메뉴에서 사라지고 이 페이지에 종료 안내가 보여요."),
+      ("이벤트가 끝나면 어떻게 되나요?", "2026년 11월 30일이 마지막 입장일이에요. 그 뒤에는 이벤트 보관함의 종료된 이벤트로 옮겨지고, 당시 규칙의 계산기를 계속 열어볼 수 있어요."),
     ],
     "ended": {
       "title": "메이플랜드 몬스터파크 계산기 — 종료된 이벤트 | Your Maple",
-      "lead": "2026년 11월 30일에 끝난 몬스터파크 이벤트의 계산기였어요. 다음 이벤트가 열리면 다시 안내할게요.",
+      "lead": "2026년 11월 30일에 종료된 이벤트예요. 이벤트 보관함에서 당시 규칙의 계산기를 계속 이용할 수 있어요.",
     },
   },
   {
@@ -251,7 +251,7 @@ def page(p):
     ended_html = ""
     if until:
         ended_html = (f'<div class="ended-notice" data-ended-notice{"" if ended else " hidden"}><strong>종료된 이벤트예요</strong><p>{e(p["ended"]["lead"])}</p>'
-                      '<a class="ghost-cta" href="/">다른 기능 보기</a></div>')
+                      '<a class="ghost-cta" href="/events/">이벤트 보관함</a></div>')
     ended_script = ""
     if until and not ended:
         ended_script = ("  <script>(function(){var d=new Date(Date.now()+9*3600000).toISOString().slice(0,10);"
@@ -261,9 +261,6 @@ def page(p):
     steps = "".join(f"<li>{e(s)}</li>" for s in p["steps"])
     faq = "".join(f"<details><summary>{e(q)}</summary><p>{e(a)}</p></details>" for q, a in p["faq"])
     app_script = '<script type="module" src="./js/main.js"></script>'
-    if until:
-        app_script = ('<script type="module">if (!document.documentElement.classList.contains("is-ended")) import("./js/main.js");</script>'
-                      if not ended else "")
     extra = "".join(f'<a class="ghost-cta" href="{href}">{e(label)}</a>' for href, label in p.get("links", []))
     other_tools = f'<div class="cta-row">{extra}</div>' if extra else ""
     others = "".join(f'<a href="/{slug}/"{" aria-current=\"page\"" if slug == p["slug"] else ""}>{e(label)}</a>' for slug, label in NAV)

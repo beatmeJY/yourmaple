@@ -116,6 +116,7 @@ export function renderShell() {
             <a href="./maker/">메이커 계산기</a>
             <a href="./chaos-scroll/">혼돈의 주문서</a>
             <a href="./level-up/">레벨업 계산기</a>
+            <a href="./events/">이벤트</a>
             <a href="./monster-park/">몬스터파크</a>
             <a href="./monsters/">몬스터 도감</a>
             <a href="./items/">아이템 도감</a>

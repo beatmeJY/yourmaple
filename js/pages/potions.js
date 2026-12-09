@@ -249,7 +249,7 @@ export function render(root) {
             <span class="pt-minkeys" data-min-chips></span>
             <label class="pt-mkin" data-min-custom-box><input data-min-custom inputmode="numeric" autocomplete="off" placeholder="직접" aria-label="최소 회복량 직접 적기" /><span data-min-custom-unit>이상</span></label>
           </div>
-          <button type="button" class="pt-pill pt-myo" data-myo role="switch" aria-checked="${state.useMyo}" title="더 싸면 묘묘 상점 가격으로 계산해요"><span class="pt-pill-l">묘묘</span><b data-myo-thumb></b></button>
+          <button type="button" class="pt-pill pt-myo" data-myo role="switch" aria-checked="${state.useMyo}" title="더 싸면 묘묘 상점 가격으로 계산해요"><span class="pt-myo-face" aria-hidden="true">${npcFace(MYO_SHOP.npc, MYO_SHOP.map)}</span><span class="pt-pill-l">묘묘</span><b data-myo-thumb></b></button>
         </div>
       </header>
 
