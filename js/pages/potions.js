@@ -1,6 +1,6 @@
 import { escapeHtml, formatCount, readBig } from "../format.js";
 import { POTIONS, SHOP_NPCS, npcIcon, potionIcon } from "../potion-data.js";
-import { petPlan, rankPotions, PET_MAX, PET_STEP } from "../potion-calc.js";
+import { ALCHEMIST_RATE, petPlan, rankPotions, PET_MAX, PET_STEP } from "../potion-calc.js";
 import { burstAt, sfx } from "../effects.js";
 import { getSupabase } from "../supabase-client.js";
 import { translateDbError } from "../db-error.js";
@@ -137,8 +137,11 @@ const LOCK_SVG = '<svg class="pt-lock" viewBox="0 0 24 24" width="22" height="22
 const recoversIn = (potion, tab) =>
   tab === "both" ? Boolean((potion.hp || potion.hpPct) && (potion.mp || potion.mpPct)) : Boolean(potion[tab] || potion[`${tab}Pct`]);
 // 거래소 카드 설명: 고정량은 숫자, % 물약은 %
+// 알케미스트를 켜면 고정량을 ×1.5 로 보여 준다(화면이 paint 때 맞춰 둠)
+let alchemistOn = false;
+const flatOf = (value) => formatCount(alchemistOn ? Math.floor(value * ALCHEMIST_RATE) : value);
 const recoverDesc = (potion) =>
-  [potion.hp ? `HP ${formatCount(potion.hp)}` : potion.hpPct ? `HP ${potion.hpPct}%` : "", potion.mp ? `MP ${formatCount(potion.mp)}` : potion.mpPct ? `MP ${potion.mpPct}%` : ""].filter(Boolean).join(" · ");
+  [potion.hp ? `HP ${flatOf(potion.hp)}` : potion.hpPct ? `HP ${potion.hpPct}%` : "", potion.mp ? `MP ${flatOf(potion.mp)}` : potion.mpPct ? `MP ${potion.mpPct}%` : ""].filter(Boolean).join(" · ");
 // 실제로 쓴 가격을 파는 곳
 const whereOf = (row) => (row.source === "shop" ? `${row.potion.npc} · ${row.potion.map}` : row.source === "myo" ? `${MYO_SHOP.npc} · ${MYO_SHOP.map}` : "거래소");
 const srcChip = (source) => `<i class="pt-chip is-${source}">${SOURCE_NAME[source]}</i>`;
@@ -173,6 +176,8 @@ export function render(root) {
     // 2026-11-29 사용자 요청: 묘묘 상점은 기본 켜짐, 최소 회복량은 기본 300 이상.
     // 예전 저장값(v 없음)은 고르지 않아도 꺼짐·전체가 저장됐으므로 무시하고, 새로 고른 값만 기억한다.
     useMyo: stored.v >= 2 ? stored.useMyo !== false : true,
+    // 나이트로드 알케미스트(2026-12-12 사용자 요청): 고정량 물약 회복량 ×1.5, 기본 꺼짐
+    alchemist: stored.alchemist === true,
     maxHp: readMax(stored.maxHp),
     maxMp: readMax(stored.maxMp),
     min: Object.fromEntries(TABS.map((tab) => [tab.id, stored.v >= 2 && (stepsOf(tab.id).includes(stored.min?.[tab.id]) || isCustomMin(stored.min?.[tab.id])) ? stored.min[tab.id] : DEFAULT_MIN])),
@@ -250,6 +255,7 @@ export function render(root) {
             <label class="pt-mkin" data-min-custom-box><input data-min-custom inputmode="numeric" autocomplete="off" placeholder="직접" aria-label="최소 회복량 직접 적기" /><span data-min-custom-unit>이상</span></label>
           </div>
           <button type="button" class="pt-pill pt-myo" data-myo role="switch" aria-checked="${state.useMyo}" title="더 싸면 묘묘 상점 가격으로 계산해요"><span class="pt-myo-face" aria-hidden="true">${npcFace(MYO_SHOP.npc, MYO_SHOP.map)}</span><span class="pt-pill-l">묘묘</span><b data-myo-thumb></b></button>
+          <button type="button" class="pt-pill pt-myo pt-alch" data-alchemist role="switch" aria-checked="${state.alchemist}" title="나이트로드 알케미스트: 고정량 물약을 50% 더 회복해요(% 물약은 그대로)"><span class="pt-alch-icon" aria-hidden="true">×1.5</span><span class="pt-pill-l">알케미스트<small>나로 · 고정 물약 +50%</small></span><b data-alchemist-thumb></b></button>
         </div>
       </header>
 
@@ -461,7 +467,7 @@ export function render(root) {
       box.innerHTML = `<section class="pt-panel pt-plan-wait"><b>${!maxValue ? `내 최대 ${name}` : `목표 ${name}`}를 적어 주세요</b><span>적으면 권장 %와 먹일 물약을 보여 줘요.${kind === "hp" ? " 목표 HP는 <b>받는 피해가 이 값 미만</b>일 때의 값이에요(보스 그림을 누르면 그 피격 피해로 채워져요)." : ""}</span></section>`;
       return;
     }
-    const plan = petPlan(POTIONS, { kind, target, max: max(), useMyo: state.useMyo, markets });
+    const plan = petPlan(POTIONS, { kind, target, max: max(), useMyo: state.useMyo, alchemist: state.alchemist, markets });
     if (plan.percent == null) {
       box.innerHTML = `<section class="pt-panel pt-plan-wait is-error"><b>펫 물약 %로 맞출 수 없어요</b><span>목표 ${name}(${formatCount(target)})가 최대 ${name}(${formatCount(maxValue)})의 ${PET_MAX}%보다 커요. 최대 ${name}를 올리거나 목표를 낮춰 보세요.</span></section>`;
       return;
@@ -540,7 +546,7 @@ export function render(root) {
     const tab = TABS.find((item) => item.id === state.tab);
     page.dataset.tone = state.tab;
     for (const item of TABS) {
-      const count = rankPotions(POTIONS, { tab: item.id, useMyo: state.useMyo, max: m, markets }).rows.length;
+      const count = rankPotions(POTIONS, { tab: item.id, useMyo: state.useMyo, alchemist: state.alchemist, max: m, markets }).rows.length;
       root.querySelector(`[data-tab-count="${item.id}"]`).textContent = String(count);
     }
     root.querySelectorAll("[data-tab]").forEach((button) => {
@@ -550,6 +556,9 @@ export function render(root) {
     });
     root.querySelector("[data-myo]").setAttribute("aria-checked", String(state.useMyo));
     root.querySelector("[data-myo-thumb]").textContent = state.useMyo ? "ON" : "OFF";
+    alchemistOn = state.alchemist;
+    root.querySelector("[data-alchemist]").setAttribute("aria-checked", String(state.alchemist));
+    root.querySelector("[data-alchemist-thumb]").textContent = state.alchemist ? "ON" : "OFF";
 
     // 히어로
     const hero = HERO[state.tab];
@@ -576,7 +585,7 @@ export function render(root) {
     const chipBox = root.querySelector("[data-min-chips]");
     chipBox.innerHTML = '<i class="pt-mkthumb" aria-hidden="true"></i>' + steps
       .map((value, index) => {
-        const count = rankPotions(POTIONS, { tab: state.tab, useMyo: state.useMyo, max: m, minRecover: value, markets }).rows.length;
+        const count = rankPotions(POTIONS, { tab: state.tab, useMyo: state.useMyo, alchemist: state.alchemist, max: m, minRecover: value, markets }).rows.length;
         const on = value === minNow;
         const plus = value && index === steps.length - 1 ? "+" : "";
         return `<button type="button" role="radio" class="pt-mk" data-min="${value}" aria-checked="${on}" tabindex="${on ? 0 : -1}"${count || on ? "" : " disabled"} style="--i:${index}" aria-label="${value ? `${formatCount(value)} 이상` : "전체보기"} ${count}개"><span>${stepLabel(value)}${plus}</span><em>${count}</em></button>`;
@@ -584,7 +593,7 @@ export function render(root) {
       .join("");
     slideThumb(chipBox);
 
-    const { rows, hidden } = rankPotions(POTIONS, { tab: state.tab, useMyo: state.useMyo, max: m, minRecover: minNow, markets });
+    const { rows, hidden } = rankPotions(POTIONS, { tab: state.tab, useMyo: state.useMyo, alchemist: state.alchemist, max: m, minRecover: minNow, markets });
     lastRows = rows;
     const marks = [state.useMyo && '<em class="pt-myo-mark">(묘묘)</em>', Object.keys(markets).length && '<em class="pt-market-mark">(거래소)</em>'].filter(Boolean);
     root.querySelector("[data-legend]").innerHTML = `<b>${escapeHtml(tab.hint)}</b> · 숫자가 작을수록 싸게 채워요${marks.length ? ` · ${marks.join("·")} = 그곳이 더 쌈` : ""}`;
@@ -635,7 +644,7 @@ export function render(root) {
 
     paintPlan();
     if (detail.open) paintDetail(Number(detail.dataset.item));
-    writeJson(STORE_KEY, { v: 3, boss: state.boss, tab: state.tab, useMyo: state.useMyo, maxHp: state.maxHp, maxMp: state.maxMp, min: state.min, planKind: state.planKind, target: state.target, pick: state.pick, brave: state.brave });
+    writeJson(STORE_KEY, { v: 3, boss: state.boss, tab: state.tab, useMyo: state.useMyo, alchemist: state.alchemist, maxHp: state.maxHp, maxMp: state.maxMp, min: state.min, planKind: state.planKind, target: state.target, pick: state.pick, brave: state.brave });
   }
 
   // ── 거래소 가격 읽기·쓰기 ─────────────────────────────────
@@ -876,6 +885,12 @@ export function render(root) {
     if (event.target.closest("[data-min-reset]")) {
       state.min[state.tab] = 0;
       sfx("tick");
+      paint({ animate: true });
+      return;
+    }
+    if (event.target.closest("[data-alchemist]")) {
+      state.alchemist = !state.alchemist;
+      sfx(state.alchemist ? "check" : "uncheck");
       paint({ animate: true });
       return;
     }

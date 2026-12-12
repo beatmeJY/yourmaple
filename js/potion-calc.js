@@ -1,10 +1,13 @@
 // 물약 효율 계산. 화면(js/pages/potions.js)과 분리해 검사한다(js/potion-calc.check.mjs).
 // 효율 = 가격 ÷ 회복량 = 1 회복당 메소(작을수록 좋다). 가격이 작은 정수라 Number로 계산한다.
 
-/** 한 개 회복량. % 물약은 최대치를 알아야 하고(없으면 null), 최대치의 %와 고정량 중 작은 쪽. */
-export function recoverOf(potion, kind, max = {}) {
+// 나이트로드 알케미스트(2026-12-12 사용자 요청): 고정량 물약만 50% 더 회복한다(% 물약은 그대로). 소수점은 버린다.
+export const ALCHEMIST_RATE = 1.5;
+
+/** 한 개 회복량. % 물약은 최대치를 알아야 하고(없으면 null), 최대치의 %와 고정량 중 작은 쪽. alchemist 면 고정량 ×1.5. */
+export function recoverOf(potion, kind, max = {}, alchemist = false) {
   const flat = potion[kind];
-  if (flat) return flat;
+  if (flat) return alchemist ? Math.floor(flat * ALCHEMIST_RATE) : flat;
   const pct = potion[`${kind}Pct`];
   if (!pct) return 0;
   const limit = Number(max[kind]);
@@ -33,7 +36,7 @@ export function shopOf(potion, useMyo, market = null) {
 }
 
 /**
- * 순위표. tab: "hp" | "mp" | "both"(둘 다 회복하는 것만, HP+MP 합으로).
+ * 순위표. alchemist = 나이트로드 알케미스트(고정량 물약 ×1.5). tab: "hp" | "mp" | "both"(둘 다 회복하는 것만, HP+MP 합으로).
  * HP·MP 탭에서는 숫자로 HP·MP를 둘 다 채우는 물약(케이크·수박 등)은 뺀다. %로 채우는 물약은 남긴다(2026-11-29 사용자 결정).
  * minRecover: 한 개 회복량이 이만큼 이상인 것만(both 는 HP·MP 각각). 0이면 전체.
  * markets: { [물약 id]: 거래소 가격 }.
@@ -43,15 +46,15 @@ export function shopOf(potion, useMyo, market = null) {
  *   가장 싼 물약 = 1(100%), 가장 비싼 물약 = 0.01(1%), 사이는 1당 메소에 비례(2026-11-29 사용자 결정).
  *   거르기 전 기준이라 최소 회복량 버튼을 바꿔도 막대 길이는 그대로다.
  */
-export function rankPotions(potions, { tab = "hp", useMyo = false, max = {}, minRecover = 0, markets = {} } = {}) {
+export function rankPotions(potions, { tab = "hp", useMyo = false, alchemist = false, max = {}, minRecover = 0, markets = {} } = {}) {
   let hidden = 0;
   const all = [];
   const noPrice = [];
   for (const potion of potions) {
     // 한쪽 탭에서는 숫자로 둘 다 채우는 물약을 뺀다(%로 채우면 남김)
     if (tab !== "both" && potion.hp && potion.mp) continue;
-    const hp = recoverOf(potion, "hp", max);
-    const mp = recoverOf(potion, "mp", max);
+    const hp = recoverOf(potion, "hp", max, alchemist);
+    const mp = recoverOf(potion, "mp", max, alchemist);
     const wants = tab === "both" ? [hp, mp] : [tab === "hp" ? hp : mp];
     if (wants.some((value) => value === 0)) continue;
     if (wants.some((value) => value === null)) {
@@ -122,7 +125,7 @@ export const petKeep = (max, percent) => Math.ceil((max * percent * 10) / 1000 -
  *   risky = %를 낮춰야 딱 맞는 가장 싼 물약(fit 보다 쌀 때나 fit 이 없을 때만) 또는 null
  *   각 물약: { potion, count, recover, price, source, cost(피격 1번 값), percent, keep, danger: [from, to] | null }
  */
-export function petPlan(potions, { kind = "hp", target, max = {}, useMyo = false, markets = {} } = {}) {
+export function petPlan(potions, { kind = "hp", target, max = {}, useMyo = false, alchemist = false, markets = {} } = {}) {
   const maxValue = Number(max[kind]);
   const percent = petPercent(target, maxValue);
   const empty = { fit: null, risky: null };
@@ -131,7 +134,7 @@ export function petPlan(potions, { kind = "hp", target, max = {}, useMyo = false
   const found = { 1: { fit: null, risky: null }, 2: { fit: null, risky: null } };
   const better = (current, next) => !current || next.cost < current.cost || (next.cost === current.cost && next.recover > current.recover);
   for (const potion of potions) {
-    const recover = recoverOf(potion, kind, max);
+    const recover = recoverOf(potion, kind, max, alchemist);
     if (!recover) continue;
     const shop = shopOf(potion, useMyo, markets[potion.id] ?? null);
     if (shop.price == null) continue;

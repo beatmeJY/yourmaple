@@ -172,6 +172,25 @@ assert.equal(petKeep(10200, 37.5), 3825);
 assert.equal(petKeep(10200, 40), 4080);
 assert.equal(petKeep(9999, 2.5), 250); // 249.975 → 올림
 
+// 알케미스트(나로): 고정량만 ×1.5(소수 버림), % 물약은 그대로
+assert.equal(recoverOf(red, "hp", {}, true), 75);
+assert.equal(recoverOf({ hp: 333 }, "hp", {}, true), 499); // 499.5 → 499
+assert.equal(recoverOf(blue, "mp", {}, true), 150);
+assert.equal(recoverOf(elixir, "hp", { hp: 5000 }, true), 3000);
+{
+  const plain = rankPotions([red, laksa], { tab: "hp" }).rows.find((row) => row.potion === red);
+  const alch = rankPotions([red, laksa], { tab: "hp", alchemist: true }).rows.find((row) => row.potion === red);
+  assert.equal(alch.recover, 75);
+  assert.ok(Math.abs(alch.perUnit - plain.perUnit / 1.5) < 1e-9);
+  // 최소 회복량도 늘어난 값으로 거른다: 빨간 포션 75 ≥ 60
+  assert.equal(rankPotions([red], { tab: "hp", minRecover: 60 }).rows.length, 0);
+  assert.equal(rankPotions([red], { tab: "hp", minRecover: 60, alchemist: true }).rows.length, 1);
+  // 펫 세팅: 10,000/4,000(40%, keep 4,000) — 락사 800 은 안 닿고, ×1.5 여도 1,200 이라 안 닿음 / 3,000 짜리는 ×1.5 = 4,500 으로 1개에 닿음
+  const big = { id: 1, name: "큰 물약", hp: 3000, price: 1000 };
+  assert.equal(petPlan([big], { kind: "hp", target: 4000, max: { hp: 10000 } }).safe.fit, null);
+  assert.equal(petPlan([big], { kind: "hp", target: 4000, max: { hp: 10000 }, alchemist: true }).safe.fit.recover, 4500);
+}
+
 // 상점 물약은 모두 파는 NPC 얼굴이 있고, 얼굴 가운데가 그림 안에 있다(동그라미는 그림 밖 투명 부분까지 걸칠 수 있음)
 for (const potion of POTIONS.filter((p) => p.price != null)) assert.ok(SHOP_NPCS[potion.npc], `${potion.name} 파는 NPC 얼굴 없음: ${potion.npc}`);
 assert.ok(SHOP_NPCS.묘묘);
