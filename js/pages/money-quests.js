@@ -13,6 +13,9 @@ import { eligible, loadCharacters } from "../quest-characters.js";
 import { addMoneyQuest, loadMoneyQuests, removeMoneyQuest, updateMoneyQuest } from "../money-quests-store.js";
 import { mesoShort, minutesText, moneyTotal, questMoney, readMinutes, readProfit, sortMoney } from "../money-quest-calc.js";
 
+import { loadRecommendations } from "../money-quest-recommendations.js";
+import { canReviewCatalog } from "../catalog-review.js";
+
 const API = "https://maplestory.io/api";
 const SORT_KEY = "ym-money-quest-sort";
 const SORTS = [{ id: "hour", label: "시간당 순" }, { id: "remain", label: "남은 수익 순" }, { id: "added", label: "넣은 순" }];
@@ -37,6 +40,7 @@ export async function render(root) {
       <span class="mq-head-art" aria-hidden="true"><img src="img/meso-bundle.png" alt="" /></span>
       <div><h1>돈 되는 퀘스트</h1><p>내가 고른 퀘스트를 <b>아직 안 깬 캐릭터</b>와 <b>더 벌 수 있는 메소</b>로 한눈에 봐요.</p></div>
     </header>
+    <section class="mq-recommend ym-glass" data-recommend><p>추천 퀘스트를 불러오는 중이에요.</p></section>
     <div class="mq-sum" data-sum></div>
     <div class="mq-tools ym-glass">
       <div class="mq-find">
@@ -47,16 +51,36 @@ export async function render(root) {
     </div>
     <div class="mq-list" data-list><p class="empty">불러오는 중이에요.</p></div>
   </section>`;
-  if (showGuestPreview(root, "로그인하고 돈 되는 퀘스트 보기")) { root.querySelector("[data-sum]").innerHTML = ""; return; }
+  const guest = showGuestPreview(root, "로그인하고 돈 되는 퀘스트 보기");
 
   let sort = SORTS.some(s => s.id === readStore(SORT_KEY)) ? readStore(SORT_KEY) : "hour";
   let saved = [], quests = new Map(), characters = [], sets = new Map();
   const openDone = new Set(), busy = new Set(), justDone = new Set();
   let ready = true;
+  let recommendations = [], recommendationReady = true, recommendationError = null, reviewer = false;
+  // 추천이 많으면 내 목록이 한참 아래로 밀려서 처음엔 6개만(2026-12-12)
+  const REC_SHOW = window.matchMedia?.("(max-width: 560px)").matches ? 3 : 6;
+  let recAll = false;
+  const adding = new Set();
   const list = root.querySelector("[data-list]");
 
   const paintSorts = () => {
     root.querySelector("[data-sorts]").innerHTML = SORTS.map(s => `<button type="button" class="ym-chip${s.id === sort ? " is-on" : ""}" data-sort="${s.id}" aria-pressed="${s.id === sort}">${s.label}</button>`).join("");
+  };
+
+  const paintRecommendations = () => {
+    const box = root.querySelector("[data-recommend]");
+    const have = new Set(saved.map(r => r.quest_source_id));
+    box.innerHTML = `<header class="mq-rec-head"><div><span class="ym-badge">PICK</span><h2>추천 퀘스트부터 시작해요</h2></div>${reviewer ? '<a class="ym-chip" href="/money-quest-admin/">추천 관리</a>' : ""}</header>
+      <p class="mq-note">판매할 만한 보상을 기준으로 골랐어요. 수익은 보상 시세에서 재료비를 뺀 값으로 직접 적어 주세요.</p>
+      ${!recommendationReady ? '<p class="mq-note">추천 목록은 운영 설정 후 열립니다. 직접 검색해서 넣는 기능은 그대로 쓸 수 있어요.</p>'
+      : recommendationError ? '<p class="mq-note">추천을 불러오지 못했어요. <button type="button" class="ym-chip" data-rec-retry>다시 불러오기</button></p>'
+      : !recommendations.length ? '<p class="mq-note">운영자가 추천 퀘스트를 준비하고 있어요.</p>'
+      : `<div class="mq-rec-grid">${(recAll ? recommendations : recommendations.slice(0, REC_SHOW)).map(r => {
+        const sid = Number(r.quest_source_id), added = have.has(sid);
+        const rewards = (r.reward_items || []).slice(0,3).map(i => `<span>${escapeHtml(i.n || "보상 아이템")}${i.c > 1 ? ` ×${escapeHtml(i.c)}` : ""}</span>`).join("");
+        return `<article class="mq-rec-card"><small>${escapeHtml(levelText(r))}${r.region ? ` · ${escapeHtml(r.region)}` : ""}</small><a href="/quests/${sid}/"><strong>${escapeHtml(r.name)}</strong></a><p>${escapeHtml(r.note)}</p>${r.prerequisites?.length ? '<small>선행 퀘스트가 있어요 · 상세에서 확인</small>' : ""}<div class="mq-rec-rewards">${rewards}${r.reward_method === "random" ? '<span>무작위 보상</span>' : ""}</div><button type="button" class="ym-chip${added ? " is-on" : ""}" ${guest ? 'data-login-open' : `data-rec-add="${sid}"`}${added || adding.has(sid) ? " disabled" : ""}>${added ? "✓ 내 목록에 있음" : adding.has(sid) ? "추가 중…" : "+ 내 목록에 추가"}</button></article>`;
+      }).join("")}</div>${recommendations.length > REC_SHOW ? `<button type="button" class="mq-rec-more" data-rec-more aria-expanded="${recAll}">${recAll ? "추천 접기" : `추천 ${recommendations.length - REC_SHOW}개 더 보기`}</button>` : ""}`}`;
   };
 
   // 줄마다 계산에 쓰는 값: 받을 수 있는 캐릭터 중 안 깬 캐릭터 수
@@ -113,6 +137,7 @@ export async function render(root) {
   };
 
   const paint = () => {
+    paintRecommendations();
     paintSorts();
     if (!ready) { list.innerHTML = `<p class="empty">돈 되는 퀘스트는 준비 중이에요(sql/116 실행 필요).</p>`; root.querySelector("[data-sum]").innerHTML = ""; return; }
     const rows = saved.map((row, i) => rowOf(row, i));
@@ -129,8 +154,9 @@ export async function render(root) {
   };
 
   const load = async () => {
-    const [store, loaded] = await Promise.all([loadMoneyQuests({ fresh: true }), loadCharacters()]);
+    const [store, loaded, recs, admin] = await Promise.all([loadMoneyQuests({ fresh: true }), loadCharacters(), loadRecommendations(), canReviewCatalog()]);
     if (!root.isConnected) return;
+    recommendations = recs.rows; recommendationReady = recs.ready; recommendationError = recs.error; reviewer = admin;
     ready = store.ready !== false;
     if (store.error && ready) { list.innerHTML = `<p class="empty">목록을 불러오지 못했어요. ${escapeHtml(translateDbError(store.error))}</p>`; return; }
     saved = store.rows;
@@ -178,9 +204,11 @@ export async function render(root) {
   });
 
   const addQuest = async (sid, button) => {
-    if (saved.some(row => row.quest_source_id === sid)) return;
-    const q = foundRows.find(r => Number(r.source_id) === sid);
+    if (saved.some(row => row.quest_source_id === sid) || adding.has(sid)) return;
+    adding.add(sid); if (button) button.disabled = true;
+    const q = foundRows.find(r => Number(r.source_id) === sid) || recommendations.find(r => Number(r.quest_source_id) === sid);
     const result = await addMoneyQuest(sid);
+    adding.delete(sid); if (button?.isConnected) button.disabled = false;
     if (result.error) { notify(`넣지 못했어요. ${translateDbError(result.error)}`, "error"); return; }
     sfx("check");
     if (button) burstAt(button, undefined, 14, 0.7);
@@ -225,6 +253,10 @@ export async function render(root) {
   root.addEventListener("keydown", event => { if (event.key === "Enter") { const input = event.target.closest("[data-profit],[data-minutes]"); if (input) { event.preventDefault(); input.blur(); } } });
 
   root.addEventListener("click", async event => {
+    if (event.target.closest("[data-rec-more]")) { recAll = !recAll; sfx("tick"); paintRecommendations(); root.querySelector("[data-rec-more]")?.focus({ preventScroll: true }); return; }
+    const recAdd = event.target.closest("[data-rec-add]");
+    if (recAdd) { await addQuest(Number(recAdd.dataset.recAdd), recAdd); return; }
+    if (event.target.closest("[data-rec-retry]")) { const r = await loadRecommendations(); if (!root.isConnected) return; recommendations=r.rows; recommendationReady=r.ready; recommendationError=r.error; paintRecommendations(); return; }
     const sortButton = event.target.closest("[data-sort]");
     if (sortButton) { sort = sortButton.dataset.sort; writeStore(SORT_KEY, sort); sfx("tick"); paint(); root.querySelector(`[data-sort="${sort}"]`)?.focus({ preventScroll: true }); return; }
     const add = event.target.closest("[data-add]");
@@ -267,5 +299,12 @@ export async function render(root) {
   });
 
   paintSorts();
+  if (guest) {
+    const result = await loadRecommendations();
+    if (!root.isConnected) return;
+    recommendations=result.rows; recommendationReady=result.ready; recommendationError=result.error;
+    paintRecommendations(); root.querySelector('[data-recommend]').inert=false;
+    return;
+  }
   await load();
 }

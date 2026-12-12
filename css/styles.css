@@ -19871,3 +19871,29 @@ input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled), input
 .pt-alch[aria-checked="true"] > b { background: linear-gradient(180deg, oklch(0.78 0.17 300), oklch(0.58 0.18 300)); box-shadow: 0 0 14px -2px oklch(0.72 0.2 300); color: #1a0a2a; }
 .pt-alch.is-pet { justify-self: start; }
 .mq-empty .ym-add { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+
+/* 돈 되는 퀘스트: 공용 추천과 운영자 선택 */
+.mq-recommend { padding: 20px; margin: 20px 0; }
+.mq-rec-head, .mq-rec-head > div { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; }
+.mq-rec-head h2 { font-size: 17px; margin: 0; }
+.mq-rec-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin-top: 16px; }
+.mq-rec-card { padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg-raised); display: flex; flex-direction: column; gap: 10px; animation: ym-fade-up .3s both; }
+.mq-rec-card p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.7; }
+.mq-rec-card > small,.mq-admin-card small { color: var(--muted); font-size: 11px; }
+.mq-rec-card > a { color: var(--text); text-decoration: none; }
+.mq-rec-card > button { margin-top: auto; }
+.mq-rec-rewards { display: flex; flex-wrap: wrap; gap: 5px; color: var(--gold); font-size: 11px; }
+.mq-admin-list { display: grid; gap: 12px; margin: 16px 0; }
+.mq-admin-card { padding: 18px; border-radius: 18px; }
+.mq-admin-card header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.mq-admin-check { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.mq-admin-check input { width: 22px; height: 22px; accent-color: var(--accent); }
+.mq-admin-check span { display: grid; gap: 4px; }
+.mq-admin-fields { display: grid; grid-template-columns: minmax(0,1fr) 100px auto; gap: 12px; align-items: end; margin: 14px 0; }
+.mq-admin-fields label { display: grid; gap: 7px; font-size: 12px; color: var(--muted); min-width: 0; }
+.mq-admin-fields input { width: 100%; min-width: 0; }
+@media(max-width:900px) { .mq-rec-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media(max-width:560px) { .mq-rec-grid { grid-template-columns: 1fr; } .mq-admin-fields { grid-template-columns: minmax(0,1fr) 80px; } .mq-admin-fields > button { grid-column: 1/-1; } }
+@media(prefers-reduced-motion:reduce) { .mq-rec-card { animation: none; } }
+.mq-rec-more { display: block; margin: 14px auto 0; padding: 8px 18px; border: 1px solid var(--glass-line); border-radius: 999px; background: rgba(255, 255, 255, 0.05); color: var(--text-soft); font: inherit; font-size: 13px; font-weight: 700; cursor: var(--cur-hand); transition: background .2s; }
+.mq-rec-more:hover, .mq-rec-more:focus-visible { background: rgba(255, 255, 255, 0.1); }

@@ -569,6 +569,21 @@ function assertMockReviewer() { if (!reviewAllowed()) throw Object.assign(new Er
 
 const RPCS = {
   can_review_catalog() { return reviewAllowed(); },
+  money_quest_recommendations_list({p_all=false}={}) {
+    if(p_all)assertMockReviewer();
+    const quests=mockQuests();const recs=rowsOf("money_quest_recommendations");
+    if(!recs.length){for(const q of quests.slice(0,3)) recs.push({quest_source_id:q.source_id,enabled:true,note:"연습용 추천 · 보상 시세와 재료비를 확인하세요.",sort_order:recs.length*10,revision:1});save();}
+    return recs.filter(r=>p_all||r.enabled).map(r=>{const q=quests.find(q=>q.source_id===r.quest_source_id&&!q.deleted_at);return q?{...q,...r}:null;}).filter(Boolean).sort((a,b)=>a.sort_order-b.sort_order);
+  },
+  money_quest_recommendation_save({p_quest_source_id,p_enabled,p_note,p_sort_order,p_revision}) {
+    assertMockReviewer();
+    if(typeof p_enabled!=="boolean"||typeof p_note!=="string"||p_note.length>300||!Number.isInteger(p_sort_order)||p_sort_order<0||p_sort_order>10000)throw Object.assign(new Error("추천 설명·순서를 확인해 주세요"),{code:"22023"});
+    if(!mockQuests().some(q=>q.source_id===p_quest_source_id&&!q.deleted_at))throw new Error("공개 퀘스트를 찾을 수 없습니다");
+    const rows=rowsOf("money_quest_recommendations"),old=rows.find(r=>r.quest_source_id===p_quest_source_id);
+    if((old?.revision||0)!==p_revision)throw Object.assign(new Error("다른 화면에서 수정되었습니다"),{code:"40001"});
+    const next={quest_source_id:p_quest_source_id,enabled:p_enabled,note:p_note.trim(),sort_order:p_sort_order,revision:(old?.revision||0)+1,updated_at:iso()};
+    if(old)Object.assign(old,next);else rows.push(next);save();return next;
+  },
   catalog_review_list({p_query="",p_kind="",p_status="pending",p_page=0}={}) {
     assertMockReviewer();const all=mockReviewRows();const rows=all.filter(x=>(!p_query||x.draft.name.includes(p_query)||x.source_id===p_query)&&(!p_kind||x.review_kind===p_kind)&&(p_status==="deleted"?!!x.deleted_at:!x.deleted_at&&(!p_status||(p_status==="published"?Boolean(x.published_item_id)&&x.published_revision===x.revision:p_status==="pending"?!(x.published_item_id&&x.published_revision===x.revision):x.status===p_status&&!(x.published_item_id&&x.published_revision===x.revision)))));
     return {total:rows.length,counts:{all:all.filter(x=>!x.deleted_at).length,deleted:all.filter(x=>x.deleted_at).length,published:all.filter(x=>!x.deleted_at&&x.published_item_id&&x.published_revision===x.revision).length,pending:all.filter(x=>!x.deleted_at&&!(x.published_item_id&&x.published_revision===x.revision)).length,ready:all.filter(x=>!x.deleted_at&&x.status==="ready"&&!(x.published_item_id&&x.published_revision===x.revision)).length},rows:rows.slice(p_page*24,p_page*24+24).map(x=>({...x,name:x.draft.name}))};
@@ -947,13 +962,17 @@ export function mountMockBadge() {
   const badge = document.createElement("div");
   badge.className = "mock-badge";
   badge.dataset.mockBadge = "";
-  badge.innerHTML = `<b>MOCK</b><span>${loggedIn() ? "로그인됨" : "로그인 전"}</span><button type="button" data-mock-toggle>${loggedIn() ? "로그아웃 상태로" : "로그인 상태로"}</button><button type="button" data-mock-reset>샘플로 되돌리기</button><a href="?mock=0" data-mock-off>끄기</a>`;
+  badge.innerHTML = `<b>MOCK</b><span>${loggedIn() ? "로그인됨" : "로그인 전"}</span><button type="button" data-mock-toggle>${loggedIn() ? "로그아웃 상태로" : "로그인 상태로"}</button><button type="button" data-mock-admin>${reviewAllowed() ? "운영자 해제" : "운영자 모드"}</button><button type="button" data-mock-reset>샘플로 되돌리기</button><a href="?mock=0" data-mock-off>끄기</a>`;
   badge.addEventListener("click", (event) => {
     if (event.target.closest("[data-mock-off]")) {
       event.preventDefault();
       const url = new URL(location.href);
       url.searchParams.set("mock", "0");
       location.assign(url);
+    }
+    if (event.target.closest("[data-mock-admin]")) {
+      sessionStorage.setItem("ym-mock-review-admin", reviewAllowed() ? "0" : "1");
+      location.reload();
     }
     if (event.target.closest("[data-mock-toggle]")) {
       setLoggedIn(!loggedIn());

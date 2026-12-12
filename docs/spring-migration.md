@@ -87,3 +87,5 @@
 - 2026-12-09 (Claude) NPC 목록 검색 속도 `sql/104`: `catalog_search_npcs` 를 NPC별 맞물린 하위 질의 대신 한 번 모아 붙이는 방식으로(결과 같음). 옮길 때도 맵 자리·퀘스트 수를 미리 모아 두거나 캐시한다.
 
 - 2026-12-09 (Codex) 검토 목록 `catalog_review_list` 최신조회 SQL101: 기본 pending은 공개revision과동일한현재본만제외,수정초안재노출·published필터·페이지분할전필터/집계·운영자권한 유지. 기존 검토 API 이전 때 동일 의미 보존. [실측]
+
+- 2026-12-12 (Codex) 공용 추천 퀘스트 SQL117: money_quest_recommendations_list(비로그인 공개·운영자 전체), money_quest_recommendation_save(운영자 검사·revision 충돌·공개 체크/설명/순서). Spring 이전 시 공개 조회 API와 운영자 수정 API로 나누고, 사용자별 money_quests(SQL116)는 별도로 유지한다. [실측]

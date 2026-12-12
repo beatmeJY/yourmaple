@@ -29,6 +29,7 @@ const pages = {
   trades: () => import("./pages/trades.js"),
   quests: () => import("./pages/quest-catalog.js"),
   "money-quests": () => import("./pages/money-quests.js"),
+  "money-quest-admin": () => import("./pages/money-quest-admin.js"),
   "my-quests": () => import("./pages/quests.js"),
   notes: () => import("./pages/notes.js"),
   links: () => import("./pages/links.js"),

@@ -1,0 +1,42 @@
+process.on('uncaughtException',e=>{console.error(e.message);process.exit(1);});
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const {PGlite}=await import(process.env.PGLITE_MODULE||'@electric-sql/pglite');
+const db=new PGlite();
+await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
+create schema auth;create function public.can_review_catalog() returns boolean language sql stable as $$select current_setting('test.actor',true)='admin'$$;
+create table catalog_quests(source_id integer primary key,name text,min_level integer,max_level integer,region text,start_npc jsonb,reward_items jsonb,reward_method text,prerequisites integer[],deleted_at timestamptz);
+insert into catalog_quests(source_id,name) values (2010,'제인과 와일드보어'),(2013,'제인의 마지막 도전'),(2087,'이카루스와 하늘을 나는 약'),(3204,'에오스탑의 평화'),(2027,'저주받은 인형 600개 모으기'),(999,'<새 퀘스트>'),(4913,'수바니의 유산 - 발견'),(2001,'''돼지와 함께 춤을''의 새집 짓기'),(3239,'이름이 다른 퀘스트');`);
+const sql=fs.readFileSync('sql/117_money_quest_recommendations.sql','utf8');
+await db.exec(sql);await db.exec(sql);
+assert.equal((await db.query('select count(*)::int n from money_quest_recommendations')).rows[0].n,7,'번호·이름이 맞는 7개만(이름이 다른 3239 는 건너뜀, 따옴표 든 이름 포함)');
+const as=async(role,user,fn)=>{await db.exec(`set role ${role}; set test.actor='${user}'`);try{return await fn();}finally{await db.exec('reset role; reset test.actor');}};
+const list=all=>db.query('select money_quest_recommendations_list($1) v',[all]);
+const save=(sid,enabled,note='',ord=10,rev=1)=>db.query('select money_quest_recommendation_save($1,$2,$3,$4,$5) v',[sid,enabled,note,ord,rev]);
+await as('anon','guest',async()=>{
+ assert.equal((await list(false)).rows[0].v.length,7);
+ await assert.rejects(list(true),/검토 권한/);
+ await assert.rejects(save(2010,false),/permission denied/);
+ await assert.rejects(db.query('select * from money_quest_recommendations'),/permission denied/);
+});
+await as('authenticated','normal',async()=>{
+ await assert.rejects(save(2010,false),/검토 권한/);
+ await assert.rejects(list(true),/검토 권한/);
+ await assert.rejects(db.query('insert into money_quest_recommendations(quest_source_id) values(999)'),/permission denied/);
+});
+await as('authenticated','admin',async()=>{
+ await save(2010,false,'직접 고친 안내',5,1);
+ await assert.rejects(save(2010,true,'오래된 화면',10,1),/다른 화면/);
+ await save(999,true,'신규 추천',0,0);
+ await assert.rejects(save(999,true,'중복 추가',10,0),/다른 화면/);
+ await assert.rejects(save(999,true,'x'.repeat(301),10,1),/추천 설명/);
+ await assert.rejects(save(999,true,'',-1,1),/추천 설명/);
+ await assert.rejects(save(888,true,'',1,0),/공개 퀘스트/);
+});
+await db.exec(sql);
+assert.equal((await db.query('select enabled,note from money_quest_recommendations where quest_source_id=2010')).rows[0].note,'직접 고친 안내','재실행이 운영자 입력을 덮지 않음');
+await db.exec('update catalog_quests set deleted_at=now() where source_id=999');
+await as('anon','guest',async()=>{const rows=(await list(false)).rows[0].v;assert(!rows.some(r=>r.quest_source_id===2010||r.quest_source_id===999));assert.equal(rows.length,6);});
+await as('authenticated','admin',async()=>{assert.equal((await list(true)).rows[0].v.length,7);await assert.rejects(save(999,true,'',1,1),/공개 퀘스트/);});
+console.log('추천 SQL117: 공개 조회·운영자만 쓰기·직접 쓰기 차단·동시 수정 충돌·재실행 보존·삭제 퀘스트 제외 통과');
+await db.close();
