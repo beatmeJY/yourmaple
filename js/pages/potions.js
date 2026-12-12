@@ -218,6 +218,10 @@ export function render(root) {
             </div>
           </div>
           <div class="pt-prow">
+            <div class="pt-plab"><b>나로 알케미스트</b></div>
+            <button type="button" class="pt-pill pt-myo pt-alch is-pet" data-alchemist role="switch" aria-checked="${state.alchemist}" title="나이트로드 알케미스트: 고정량 물약을 50% 더 회복해요(% 물약은 그대로)"><span class="pt-alch-icon" aria-hidden="true">×1.5</span><span class="pt-pill-l">알케미스트<small>고정 물약 +50%</small></span><b data-alchemist-thumb></b></button>
+          </div>
+          <div class="pt-prow">
             <div class="pt-plab"><b>내 최대치</b></div>
             <div class="pt-maxes">
               <label class="pt-gf pt-gf-max is-hp"><i class="is-hp">HP</i><input data-max="hp" inputmode="numeric" autocomplete="off" placeholder="최대 HP" aria-label="내 최대 HP" /></label>
@@ -557,8 +561,8 @@ export function render(root) {
     root.querySelector("[data-myo]").setAttribute("aria-checked", String(state.useMyo));
     root.querySelector("[data-myo-thumb]").textContent = state.useMyo ? "ON" : "OFF";
     alchemistOn = state.alchemist;
-    root.querySelector("[data-alchemist]").setAttribute("aria-checked", String(state.alchemist));
-    root.querySelector("[data-alchemist-thumb]").textContent = state.alchemist ? "ON" : "OFF";
+    root.querySelectorAll("[data-alchemist]").forEach((el) => el.setAttribute("aria-checked", String(state.alchemist)));
+    root.querySelectorAll("[data-alchemist-thumb]").forEach((el) => { el.textContent = state.alchemist ? "ON" : "OFF"; });
 
     // 히어로
     const hero = HERO[state.tab];
