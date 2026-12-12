@@ -277,6 +277,7 @@ class Query {
     if ((["catalog_monsters", "catalog_items", "catalog_monster_drops", "catalog_changes", "catalog_revision", "catalog_item_stats", "catalog_item_requirements", "catalog_item_jobs", "catalog_item_source_attributes"].includes(this.table) && this.action !== "select") || this.table === "catalog_monster_reviews") return { data: null, error: { message: "permission denied for shared catalog", code: "42501" } };
     // sql/063·069 와 같이 도감 변경 이력은 관리자만 읽는다.
     if (this.table === "catalog_changes" && this.action === "select" && !reviewAllowed()) return { data: [], error: null, count: 0 };
+    if (this.table === "catalog_quests") mockQuests(); // 퀘스트 표를 바로 읽는 화면(돈 되는 퀘스트)도 연습용 퀘스트를 보게
     const rows = rowsOf(this.table);
     let result = [];
     if (this.action === "select") {

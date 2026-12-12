@@ -11,18 +11,17 @@ import { mountHistoryDialog } from "../catalog-history.js";
 import { questSlugFromPath } from "../route-url.js";
 import { questJobGroups, questJobText } from "../quest-jobs.js";
 import { getSupabase } from "../supabase-client.js";
-import { questForJob, questJobIds } from "../quest-job-filter.js";
+import { eligible, loadCharacters } from "../quest-characters.js";
 import { notify } from "../toast.js";
 import { burstAt, sfx } from "../effects.js";
 import { isLoggedIn, requireLogin } from "../session.js";
-import { attachFaceUrls, missingFaceColumn } from "../character-face.js";
 import { jobDisplayName, jobRecord, jobStyle } from "../job-label.js";
-import { loadMainCharacter, mainCharacterId } from "../profile.js";
 import { translateDbError } from "../db-error.js";
 import { OTHER_AREA, QUEST_AREAS, questAreaOf, questAreas, questRegionFilter } from "../quest-regions.js";
 import { openQuestItemsEditor } from "../quest-items-editor.js";
 import { openQuestDelete } from "../quest-delete.js";
 import { mountRewardTips } from "../reward-tip.js";
+import { addMoneyQuest, isMoneyQuest, loadMoneyQuests, moneyQuestHasValues, removeMoneyQuest } from "../money-quests-store.js";
 
 const API = "https://maplestory.io/api";
 const safeVersion = v => /^[a-z]{3}\/\d{1,4}$/.test(String(v ?? "").toLowerCase()) ? String(v).toLowerCase() : "";
@@ -138,32 +137,10 @@ const CHECK_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l
 const readStore = (store, key) => { try { return store.getItem(key); } catch { return null; } };
 const writeStore = (store, key, value) => { try { store.setItem(key, value); } catch { /* 저장소를 못 쓰면 이번 화면에서만 기억 */ } };
 const missingFunction = error => error?.code === "PGRST202" || /Could not find the function|schema cache|does not exist/i.test(error?.message || "");
-const missingTable = error => error?.code === "42P01" || error?.code === "PGRST205" || /character_catalog_quests|schema cache|does not exist/i.test(error?.message || "");
-
-// 내 캐릭터(대표 → 레벨 높은 순). 로그인 전이면 빈 목록.
-async function loadCharacters() {
-  if (!isLoggedIn()) return { list: [] };
-  const supabase = await getSupabase();
-  let result = await supabase.from("characters").select("id, name, level, job, job_id, face_path, jobs(name, color, color_dark)");
-  if (result.error && missingFaceColumn(result.error)) result = await supabase.from("characters").select("id, name, level, job, job_id, jobs(name, color, color_dark)");
-  if (result.error) return { list: [], error: result.error };
-  const list = result.data ?? [];
-  await Promise.all([attachFaceUrls(supabase, list), loadMainCharacter()]);
-  const mainId = mainCharacterId();
-  list.sort((a, b) => Number(b.id === mainId) - Number(a.id === mainId) || (b.level ?? 0) - (a.level ?? 0) || String(a.name).localeCompare(String(b.name), "ko"));
-  for (const c of list) c.questIds = questJobIds(c.job_id);
-  // 캐릭터마다 깬 퀘스트 번호(090 실행 전이면 표가 없어 null). 줄마다 캐릭터 칩의 체크 상태로 쓴다.
-  const done = await supabase.from("character_catalog_quests").select("character_id, quest_source_id").limit(50000);
-  const sets = new Map();
-  for (const row of done.data ?? []) (sets.get(row.character_id) ?? sets.set(row.character_id, new Set()).get(row.character_id)).add(Number(row.quest_source_id));
-  return { list, sets: done.error ? null : sets, tableReady: !done.error || !missingTable(done.error) };
-}
 
 const charFace = (c, size = "") => c?.face_url ? `<img class="qc-who-img${size}" src="${escapeHtml(c.face_url)}" alt="" />` : `<b class="qc-who-initial">${escapeHtml([...(c?.name ?? "?")][0] ?? "?")}</b>`;
 // 저장 중인 체크(busy 의 "캐릭터id:퀘스트번호")가 있는지.
 const busyQuest = (busy, sid) => [...busy].some(k => k.endsWith(`:${sid}`));
-// 이 퀘스트를 받을 수 있는 내 캐릭터(레벨이 최소~최대 안, 직업이 맞음). 레벨을 모르면 뺀다.
-const eligible = (q, list) => list.filter(c => c.level != null && (q.min_level == null || c.level >= q.min_level) && (q.max_level == null || c.level <= q.max_level) && questForJob(q, c.questIds));
 // 줄 오른쪽 캐릭터 칩: 누르면 그 캐릭터의 깬 체크를 켜고 끈다(2026-12-07 사용자 요청).
 // 2026-12-09 사용자 결정: 레벨 높은 순, 깬 캐릭터는 숨김, 5명까지 보이고 넘으면 5명 + 더보기(펼치면 나머지·깬 캐릭터도 보여 취소 가능).
 const CHIP_SHOW = 5;
@@ -191,11 +168,52 @@ function charChips(q, ctx) {
   const none = !shownList.length ? `<span class="qc-cchips-none">모두 깼어요</span>` : "";
   return `<div class="qc-cchips${open ? " is-open" : ""}" data-chips="${escapeHtml(sid)}">${none}${shownList.map((c, i) => chip(c, i >= cut)).join("")}${past.map(c => chip(c, true)).join("")}${more}</div>`;
 }
+// 돈 되는 퀘스트 ☆ 버튼(2026-12-12 사용자 요청, sql/116): 목록 줄 왼쪽·상세 머리에. 로그인했고 116 표가 있을 때만 보인다.
+let moneyReady = false;
+const starButton = (sid, big = false) => {
+  const on = isMoneyQuest(sid);
+  return `<button type="button" class="qc-star${big ? " is-big" : ""}${on ? " is-on" : ""}" data-money-star="${escapeHtml(String(sid))}" aria-pressed="${on}" aria-label="${on ? "돈 되는 퀘스트에서 빼기" : "돈 되는 퀘스트에 넣기"}" title="${on ? "돈 되는 퀘스트에서 빼기" : "돈 되는 퀘스트에 넣기"}"><span aria-hidden="true">${on ? "★" : "☆"}</span>${big ? `<b>${on ? "돈 되는 퀘스트에 넣었어요" : "돈 되는 퀘스트에 넣기"}</b>` : ""}</button>`;
+};
+function decorateStars(box) {
+  if (!moneyReady || !box) return;
+  for (const slot of box.querySelectorAll("[data-money-star-slot]")) slot.outerHTML = starButton(slot.dataset.moneyStarSlot, true);
+  for (const cell of box.querySelectorAll(".qc-cell:not(.qc-chain-cell)")) {
+    if (cell.querySelector(":scope > [data-money-star]")) continue;
+    const sid = cell.querySelector(":scope > a.qc-card")?.getAttribute("href")?.match(/^\/quests\/(\d+)\/$/)?.[1];
+    if (!sid) continue;
+    cell.classList.add("has-star");
+    cell.insertAdjacentHTML("afterbegin", starButton(sid));
+  }
+}
+function mountMoneyStars(root) {
+  if (!isLoggedIn()) return;
+  void loadMoneyQuests({ fresh: true }).then(state => {
+    moneyReady = state.ready === true && !state.error;
+    if (root.isConnected) decorateStars(root);
+  });
+  root.addEventListener("click", async event => {
+    const button = event.target.closest("[data-money-star]");
+    if (!button || button.getAttribute("aria-busy") === "true") return;
+    event.preventDefault();
+    const sid = button.dataset.moneyStar, on = isMoneyQuest(sid), big = button.classList.contains("is-big");
+    if (on && moneyQuestHasValues(sid) && !window.confirm("돈 되는 퀘스트에서 뺄까요? 적어 둔 1회 수익·걸리는 시간도 지워져요.")) return;
+    button.setAttribute("aria-busy", "true");
+    const result = on ? await removeMoneyQuest(sid) : await addMoneyQuest(sid);
+    button.removeAttribute("aria-busy");
+    if (result.error) { notify(`${on ? "빼지" : "넣지"} 못했어요. ${translateDbError(result.error)}`, "error"); return; }
+    for (const el of root.querySelectorAll(`[data-money-star="${CSS.escape(sid)}"]`)) el.outerHTML = starButton(sid, el.classList.contains("is-big"));
+    const fresh = root.querySelector(`[data-money-star="${CSS.escape(sid)}"]${big ? ".is-big" : ":not(.is-big)"}`);
+    fresh?.focus({ preventScroll: true });
+    if (!on) { sfx("check"); if (fresh) burstAt(fresh, ["#ffd76a", "#ffb347", "#fff1b8"], 14, 0.7); notify("돈 되는 퀘스트에 넣었어요.", "success", { label: "목록 보기", onClick: () => { history.pushState(null, "", "/money-quests/"); window.dispatchEvent(new PopStateEvent("popstate")); } }); }
+    else sfx("tick");
+  });
+}
 const charJob = c => { const job = jobRecord(c); return `<span class="qc-who-job" style="${jobStyle(job)}">${escapeHtml(jobDisplayName(job) || c.job || "직업 미정")}</span>`; };
 
 export async function render(root) {
   mountCatalogImageFallback(root);
   mountRewardTips(root, { conditions: conditionTipHtml });
+  mountMoneyStars(root);
   const slug = questSlugFromPath(location.pathname);
   if (slug) return renderDetail(root, slug);
   const params = new URLSearchParams(location.search);
@@ -417,6 +435,7 @@ export async function render(root) {
       }
       return head + (q.chain_root != null ? chainCell(q, index, checkable(), openChains.has(q.chain_root) ? chains.get(q.chain_root) ?? null : undefined, busy, false, null, chipCtx()) : questCard(q, index, checkable(), chipCtx()));
     }).join("") : `<p class="empty">${byJob() && mine && area && areas?.find(x => x.id === area)?.can === 0 ? `이 지역 퀘스트는 ${escapeHtml(jobDisplayName(jobRecord(character)) || character.job || "이 직업")} 대상이 아니에요. "내 직업만"을 끄면 모두 볼 수 있어요.` : checkable() && status === "done" ? "이 조건에서 깬 퀘스트가 아직 없어요." : checkable() && status === "todo" ? "이 조건의 퀘스트를 모두 깼어요!" : level() ? "이 레벨에 받을 수 있는 퀘스트가 없어요. 레벨을 비우거나 바꿔 보세요." : "검색 결과가 없습니다."}</p>`;
+    decorateStars(list);
     for (const q of rows) if (q.chain_root != null && openChains.has(q.chain_root)) void loadChain(q.chain_root);
     void fillStartMaps(root, rows);
   }
@@ -722,6 +741,8 @@ async function renderDetail(root, slug, { push = false } = {}) {
     ${chainPanel(q, prerequisites, next)}
     <p class="hint qc-foot-hint">퀘스트 정보는 공개된 게임 자료를 바탕으로 정리한 참고값이에요. 메이플랜드와 다를 수 있어요.</p>`;
   void mountDetailCheck(slot.querySelector("[data-quest-done-slot]"), q);
+  slot.querySelector(".qc-hero-tags")?.insertAdjacentHTML("beforeend", `<span data-money-star-slot="${escapeHtml(String(q.source_id))}"></span>`);
+  decorateStars(slot);
   actions.insertAdjacentHTML("beforeend", `<button type="button" class="catalog-pill-button" data-quest-refresh>새로 확인</button>`);
   actions.querySelector("[data-quest-refresh]").addEventListener("click", () => { clearCatalogCache(); void renderDetail(root, String(q.source_id)); });
   void canReviewCatalog().then(allowed => {
