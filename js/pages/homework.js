@@ -46,6 +46,8 @@ const READY_ONLY_KEY = "maple-note-homework-ready-only";
 const SOON_KEY = "maple-note-homework-soon";
 // 노말·카오스가 있는 숙제표의 정렬 기준 모드(숙제 key → 모드 key). 이 기기에만 기억한다.
 const SORT_MODE_KEY = "maple-note-homework-sort-mode";
+// 접은 숙제표(숙제 key → true 접음 / false 펼침). 적지 않은 숙제표는 모두 끝냈으면 접는다(2026-12-10). 이 기기에만 기억한다.
+const FOLD_KEY = "maple-note-homework-fold";
 
 function tableMissing(error, pattern = /homework_(tasks|checks)/i) {
   const raw = `${error?.message || ""} ${error?.details || ""} ${error?.code || ""}`;
@@ -66,6 +68,23 @@ function readSortModes() {
     return value && typeof value === "object" ? value : {};
   } catch {
     return {};
+  }
+}
+
+function readFolds() {
+  try {
+    const value = JSON.parse(localStorage.getItem(FOLD_KEY) || "{}");
+    return value && typeof value === "object" ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeFolds(value) {
+  try {
+    localStorage.setItem(FOLD_KEY, JSON.stringify(value));
+  } catch {
+    // 기억하지 못해도 이번에는 적용한다.
   }
 }
 
@@ -161,6 +180,8 @@ export async function render(root) {
   readyToggle.checked = readFlag(READY_ONLY_KEY);
   soonToggle.checked = readFlag(SOON_KEY);
   let sortModes = readSortModes();
+  const folds = readFolds();
+  const keepOpen = new Set();
 
   let characters = [];
   let tasks = [];
@@ -437,7 +458,7 @@ export async function render(root) {
     // 숙제 이름·초기화 방식은 카드 제목에 이미 있다. 노말·카오스, 무릉 점수처럼 줄이 여럿이면 이름 칸을 둔다.
     const bare = isManaging || (task.key !== "dojo" && !(task.modes && task.modes.length > 1));
     const label = (html) => (bare ? "" : html);
-    const table = (columns, headCell, rowCell) => `<div class="hw-tscroll"><div class="hw-table${bare ? " is-bare" : ""}" style="--cols:${columns.length}">
+    const table = (columns, headCell, rowCell) => `<div class="hw-tscroll"><div class="hw-table${bare ? " is-bare" : ""}${columns.length === 1 ? (bare ? " is-one is-solo" : " is-one") : ""}" style="--cols:${columns.length}">
         <div class="hw-trow is-head">${label(`<div class="hw-tlabel is-corner"></div>`)}${columns.map(headCell).join("")}</div>
         ${scoreOnly ? "" : task.modes && !isManaging && !bare ? modeRows(columns) : bare && task.modes && !isManaging ? `<div class="hw-trow">${columns.map((item) => cellOf(unitsOf(task)[0], item)).join("")}</div>` : `<div class="hw-trow">${label(`<div class="hw-tlabel">${rowIcon}<span><strong>${escapeHtml(task.name)}</strong><small>${escapeHtml(RESET_KINDS[task.kind]?.label ?? "")}</small></span></div>`)}${columns.map(rowCell).join("")}</div>`}
         ${extraRows(columns)}
@@ -459,7 +480,20 @@ export async function render(root) {
     }
     const ratio = states.length ? doneCount / states.length : 0;
     const full = states.length > 0 && readyCount === 0;
-    return `<section class="hw-card${task.seasonal ? " is-seasonal" : ""}${full ? " is-full" : ""}" data-task-card="${escapeHtml(task.key)}" style="--i:${Math.min(index, 8)};--deg:${ratio * 360}deg">
+    // 접기: 캐릭터가 있는 숙제표만. 사용자가 정하지 않았으면 모두 끝낸 숙제표를 접는다.
+    const foldable = !blocked && !isManaging && people.length > 0;
+    const folded = foldable && (folds[task.key] ?? (full && !keepOpen.has(task.key)));
+    if (folded) {
+      const soonest = states.reduce((best, item) => (item.state.next != null && (!best || item.state.next < best) ? item.state.next : best), null);
+      const readyFaces = states.filter((item) => !item.state.done).slice(0, 6).map((item) => `<span class="hw-fold-face" title="${escapeHtml(item.character.name)}">${face(item.character)}</span>`).join("");
+      body = full
+        ? `<p class="hw-fold-note is-done"><b>✓ 모두 끝냈어요</b>${soonest ? `<span>가장 빠른 칸 ${escapeHtml(availableLabel(soonest, now))} · <span data-remain="${soonest}">${shortRemain(soonest - now)}</span> 뒤</span>` : ""}</p>`
+        : `<p class="hw-fold-note"><b>지금 가능 ${formatCount(readyCount)}명</b><span class="hw-fold-faces">${readyFaces}</span></p>`;
+    }
+    // 카드 폭은 캐릭터 칸 수에 맞춘다(2026-12-10 사용자 요청: 캐릭터가 적으면 카드를 옆으로 나란히 채워 스크롤을 줄임).
+    const colCount = folded ? 0 : isManaging ? orderedCharacters().filter(character => homeworkLevelAllowed(task, character.level, character.job)).length : body.includes("hw-table") ? shown.length : 0;
+    const cardWidth = Math.max(290, (bare ? 0 : 140) + colCount * 116 + 40);
+    return `<section class="hw-card${task.seasonal ? " is-seasonal" : ""}${full ? " is-full" : ""}${colCount <= 3 || folded ? " is-compact" : ""}${folded ? " is-folded" : ""}${!isManaging && !blocked && characters.length && !people.length && !blockedPeople.length ? " is-empty" : ""}" data-task-card="${escapeHtml(task.key)}" style="--i:${Math.min(index, 8)};--deg:${ratio * 360}deg;--card-w:${cardWidth}px">
       <header class="hw-card-head">
         <span class="hw-card-icon">${icon}</span>
         <span class="hw-card-title"><strong>${escapeHtml(task.name)} 숙제표</strong><small>${escapeHtml(task.sub)}</small>${task.note ? `<small class="hw-card-note${task.seasonal ? " is-rule" : ""}">${escapeHtml(task.note)}</small>` : ""}</span>
@@ -474,6 +508,7 @@ export async function render(root) {
         ${task.custom
           ? `<button type="button" class="hw-mini is-danger" data-delete-task="${task.key}">숙제 지우기</button>`
           : membersReady ? `<button type="button" class="hw-mini" data-hide-task="${escapeHtml(task.key)}">숨기기</button>` : ""}
+        ${foldable ? `<button type="button" class="hw-fold" data-fold="${escapeHtml(task.key)}" aria-expanded="${!folded}" aria-label="${escapeHtml(task.name)} 숙제표 ${folded ? "펼치기" : "접기"}" title="${folded ? "펼치기" : "접기"}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 8l4.5 4.5L14.5 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : ""}
         ${blocked || (!task.boss && !membersReady) ? "" : `<button type="button" class="hw-plus${isManaging ? " is-on" : ""}" data-manage="${escapeHtml(task.key)}" aria-pressed="${isManaging}" aria-label="${escapeHtml(task.name)} ${isManaging ? "캐릭터 고르기 끝내기" : "표시할 캐릭터 고르기"}" title="${isManaging ? "다 골랐어요" : "표시할 캐릭터 넣기·빼기"}">${isManaging ? "✓" : "+"}</button>`}
       </header>
       ${body}
@@ -1131,6 +1166,8 @@ export async function render(root) {
       return;
     }
     const checkButton = event.target.closest("[data-check]");
+    // 이번 화면에서 체크한 숙제표는 다 끝내도 자동으로 접지 않는다(바로 취소할 수 있게).
+    if (checkButton) keepOpen.add(checkButton.closest("[data-task-card]")?.dataset.taskCard);
     if (checkButton) {
       const task = findUnit(checkButton.dataset.check);
       const character = characters.find((item) => item.id === checkButton.dataset.character);
@@ -1175,6 +1212,16 @@ export async function render(root) {
     }
     if (event.target === timeDialog) {
       timeDialog.close();
+      return;
+    }
+    const fold = event.target.closest("[data-fold]");
+    if (fold) {
+      const key = fold.dataset.fold;
+      folds[key] = fold.getAttribute("aria-expanded") === "true";
+      writeFolds(folds);
+      sfx("tick");
+      paintCards();
+      root.querySelector(`[data-fold="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
       return;
     }
     const manage = event.target.closest("[data-manage]");

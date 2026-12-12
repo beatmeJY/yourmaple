@@ -19644,3 +19644,81 @@ input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled), input
 .hw-clocks[hidden] { display: none; }
 .hw-card-title .hw-card-note.is-rule::before { display: none; }
 .hw-card.is-seasonal .hw-card-title strong { white-space: normal; line-height: 1.5; overflow-wrap: anywhere; }
+
+/* 숙제표 카드 나란히 채우기(2026-12-10 사용자 요청): 캐릭터가 적은 숙제표는 좁게, 많은 숙제표는 넓게.
+   카드 폭(--card-w)은 캐릭터 칸 수로 정하고, 한 줄에 들어가는 만큼 옆으로 채운다. 좁은 화면에서는 한 줄에 하나. */
+.hw-cards { display: flex; flex-wrap: wrap; gap: 16px; align-items: stretch; }
+.hw-cards > .hw-muted { flex: 1 1 100%; }
+.hw-card { flex: 1 1 var(--card-w, 100%); min-width: min(100%, 280px); max-width: min(100%, calc(var(--card-w, 100%) * 1.7)); container: hw-card / inline-size; }
+.hw-card .hw-table.is-bare .hw-trow { grid-template-columns: repeat(var(--cols, 3), minmax(88px, 150px)); }
+.hw-card.is-compact .hw-table.is-bare .hw-trow { grid-template-columns: repeat(var(--cols, 3), minmax(88px, 190px)); justify-content: center; }
+.hw-card.is-compact .hw-table.is-bare { min-width: 0; }
+.hw-card.is-compact .hw-card-icon { width: 40px; height: 40px; border-radius: 14px; }
+.hw-card.is-compact .hw-card-icon img { width: 32px; height: 32px; }
+.hw-card.is-compact .hw-card-title strong { font-size: 15.5px; }
+/* 카드가 좁으면 머리 줄을 두 줄로: 그림·제목 / 개수·버튼 */
+@container hw-card (max-width: 460px) {
+  .hw-card-head { flex-wrap: wrap; row-gap: 8px; }
+  .hw-card-title { flex: 1 1 calc(100% - 56px); }
+  .hw-card-count { order: 2; margin-left: 0; margin-right: auto; }
+  .hw-card-head > .hw-link, .hw-card-head > .hw-mini, .hw-card-head > .hw-plus { order: 3; }
+  .hw-sortby { order: 5; flex: 1 1 100%; }
+  .hw-table:not(.is-bare) { --label: 104px; }
+  .hw-tlabel { padding: 6px 8px; gap: 6px; }
+  .hw-tlabel img, .hw-glyph.is-small { width: 24px; height: 24px; }
+}
+@media (max-width: 640px) {
+  .hw-card { flex-basis: 100%; max-width: 100%; }
+}
+/* 캐릭터를 넣지 않은 숙제표는 맨 뒤에 작게(+ 버튼으로 넣으면 다시 커짐). */
+.hw-card.is-empty { order: 1; flex: 1 1 300px; max-width: min(100%, 520px); gap: 6px; padding: 12px 14px; background: color-mix(in srgb, var(--glass) 70%, transparent); box-shadow: none; }
+.hw-card.is-empty .hw-card-icon { width: 34px; height: 34px; border-radius: 12px; }
+.hw-card.is-empty .hw-card-icon img { width: 26px; height: 26px; }
+.hw-card.is-empty .hw-card-title strong { font-size: 14px; }
+.hw-card.is-empty .hw-card-count { display: none; }
+.hw-card.is-empty > .hw-muted { margin: 0; font-size: 12px; }
+@container hw-card (max-width: 460px) { .hw-card.is-empty .hw-card-title { flex: 1 1 0; min-width: 0; } }
+/* 캐릭터 한 명뿐인 표: 얼굴과 체크 칸을 가로로 나란히(카드 높이를 줄임, 2026-12-10). */
+.hw-table.is-solo { flex-direction: row; align-items: center; gap: 12px; min-width: 0; }
+.hw-table.is-solo > .hw-trow { display: block; }
+.hw-table.is-solo > .hw-trow.is-head { flex: 0 0 96px; }
+.hw-table.is-solo > .hw-trow:not(.is-head) { flex: 1 1 auto; min-width: 0; max-width: 220px; }
+.hw-card.is-compact .hw-tscroll:has(.is-solo) { display: flex; justify-content: center; }
+.hw-table.is-solo { flex: 1 1 auto; max-width: 360px; }
+/* 한 명 + 줄 여러 개(몬파 1회·2회, 자쿰 노말·카오스): 좁은 화면에서도 줄 이름을 보이고 이름 | 칸 으로. */
+@media (max-width: 640px) {
+  .hw-table.is-one:not(.is-bare) { --label: 112px; }
+  .hw-table.is-one:not(.is-bare) .hw-tlabel { display: flex; }
+  .hw-table.is-one:not(.is-bare) .hw-trow { grid-template-columns: var(--label) minmax(0, 1fr); }
+}
+/* 한 명 + 줄 여러 개: 맨 위 캐릭터 머리를 가로(얼굴 | 이름·레벨)로 낮게. */
+.hw-table.is-one:not(.is-bare) .hw-trow.is-head .hw-person { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 10px; row-gap: 0; justify-items: start; align-items: center; text-align: left; padding: 2px 4px; }
+.hw-table.is-one:not(.is-bare) .hw-trow.is-head .hw-person > .hw-ring { grid-row: 1 / span 9; }
+.hw-table.is-one:not(.is-bare) .hw-trow.is-head .hw-person > :not(.hw-ring) { grid-column: 2; justify-content: flex-start; }
+
+/* 숙제표 접기(2026-12-10): 머리 오른쪽 ▾ 버튼, 접으면 한 줄 요약. */
+.hw-fold { flex: none; width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 10px; background: rgba(255, 255, 255, 0.04); color: #b9b1cf; cursor: var(--cur-hand); transition: background .2s, color .2s, transform .3s var(--spring); }
+.hw-fold svg { width: 18px; height: 18px; transition: transform .35s var(--spring); }
+.hw-fold[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.hw-fold:hover { background: rgba(255, 255, 255, 0.09); color: #f3effb; }
+.hw-fold:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hw-card.is-folded { gap: 8px; padding-block: 12px; }
+.hw-card.is-folded .hw-card-title small:not(:first-of-type) { display: none; }
+.hw-fold-note { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 0; padding: 8px 12px; border-radius: 12px; background: rgba(0, 0, 0, 0.18); font-size: 12.5px; color: #b9b1cf; animation: ym-fade-up .35s var(--ease-out) both; }
+.hw-fold-note b { color: oklch(0.82 0.14 160); font-size: 13px; }
+.hw-fold-note.is-done b { color: oklch(0.86 0.15 85); }
+.hw-fold-faces { display: inline-flex; }
+.hw-fold-face { margin-left: -6px; }
+.hw-fold-face:first-child { margin-left: 0; }
+.hw-fold-face .hw-face { width: 24px; height: 24px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(28, 22, 44, 0.95); }
+.hw-fold-face .hw-face .char-face { border-radius: 50%; }
+@media (prefers-reduced-motion: reduce) { .hw-fold svg, .hw-fold-note { transition: none; animation: none; } }
+.hw-card-head > .hw-fold { order: 4; }
+.hw-card.is-folded, .hw-card.is-empty { align-self: flex-start; }
+/* 좁은 카드가 줄 폭만큼 늘어나면 표도 같이 늘려 가운데에(오른쪽이 휑하지 않게). */
+.hw-card.is-compact .hw-tscroll { display: flex; justify-content: center; }
+.hw-card.is-compact .hw-table { flex: 1 1 auto; max-width: calc(var(--label, 0px) + var(--cols, 1) * 200px); }
+.hw-card.is-compact .hw-table:not(.is-bare) { min-width: 0; }
+.hw-card.is-compact .hw-table:not(.is-bare) .hw-trow { grid-template-columns: var(--label) repeat(var(--cols, 3), minmax(80px, 1fr)); }
+.hw-card.is-compact .hw-table.is-solo { max-width: 380px; }
+.hw-table.is-solo > .hw-trow:not(.is-head) { flex: 1 1 0; }
