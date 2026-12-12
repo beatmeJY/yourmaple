@@ -129,3 +129,30 @@ const parkDone=at("2026-10-27T23:59:00");
 assert.equal(homeworkState(park.kind,parkDone,at("2026-10-27T23:59:59")).done,true);
 assert.equal(homeworkState(park.kind,parkDone,at("2026-10-28T00:00:00")).done,false);
 console.log("monster park level / daily reset ok");
+
+import { seasonalHomework } from "./homework-calc.js";
+const christmasComplete = Date.parse("2026-12-12T23:45:00+09:00");
+const eventEnd = Date.parse("2027-01-07T00:00:00+09:00");
+const christmas = seasonalHomework(christmasComplete);
+assert.equal(christmas.length, 3);
+const [soda, shoulder, scroll] = christmas;
+const sodaReset = Date.parse("2026-12-13T00:00:00+09:00");
+for (const [task, reset] of [[soda, sodaReset], [shoulder, christmasComplete + 120 * 60_000], [scroll, christmasComplete + 30 * 60_000]]) {
+  assert.deepEqual(homeworkState(task.kind, null, christmasComplete), { done: false, next: null });
+  assert.deepEqual(homeworkState(task.kind, christmasComplete, reset - 1), { done: true, next: reset });
+  assert.deepEqual(homeworkState(task.kind, christmasComplete, reset), { done: false, next: null });
+}
+assert.equal(homeworkLevelAllowed(soda, 29), false);
+assert.equal(homeworkLevelAllowed(soda, 30), true);
+for (const task of [shoulder, scroll]) {
+  assert.equal(homeworkLevelAllowed(task, 12), false);
+  assert.equal(homeworkLevelAllowed(task, 13), true);
+  assert.equal(homeworkLevelAllowed(task, 200), true);
+  assert.equal(homeworkLevelAllowed(task, 201), false);
+}
+assert.equal(seasonalHomework(eventEnd - 1).length, 3);
+assert.deepEqual(seasonalHomework(eventEnd), []);
+console.log("Christmas homework: KST midnight, 2h / 30m, levels and event end ok");
+
+assert.match(scroll.name, /혼돈의 주문서 60%/);
+for (const task of christmas) assert.ok(task.key.length <= 64);

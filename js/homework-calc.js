@@ -8,6 +8,9 @@ import { isBattleMageJob, isCygnusJob, maxLevelOf } from "./job-label.js";
 // - after7d: 끝낸 시각부터 7일 뒤. 예: 피아누스
 export const RESET_KINDS = {
   daily: { id: "daily", label: "매일 00시", short: "00시" },
+  dailyKst: { id: "dailyKst", label: "매일 00시 (한국 시간)", short: "00시", builtInOnly: true },
+  after30m: { id: "after30m", label: "끝낸 뒤 30분", short: "30분", builtInOnly: true },
+  after2h: { id: "after2h", label: "끝낸 뒤 2시간", short: "2시간", builtInOnly: true },
   after6h: { id: "after6h", label: "끝낸 뒤 6시간", short: "6시간", builtInOnly: true },
   after24h: { id: "after24h", label: "끝낸 뒤 24시간", short: "24시간" },
   after7d: { id: "after7d", label: "끝낸 뒤 7일", short: "7일" },
@@ -30,6 +33,17 @@ export const RAIDS = [
   { key: "malaysia-pq", name: "말레이시아 파퀘", type: "파티 퀘스트", kind: "after7d", modes: [{ key: "malaysia-pq", label: "입장", short: "말레이" }] },
 ];
 
+// 공식 이벤트: https://maple.land/board/events/o2n8rme35zch7jvkc26dv3qn
+const CHRISTMAS_2026_END = Date.parse("2027-01-07T00:00:00+09:00");
+const CHRISTMAS_2026_TASKS = [
+  { key: "christmas-2026-soda", name: "특제 소다", short: "소다", kind: "dailyKst", minLevel: 30, glyph: "🥤", hue: 165, sub: "산타 카밀라의 특제 소다 만들기 · Lv.30 이상 · 매일 1회 (한국 시간)" },
+  { key: "christmas-2026-shoulder", name: "크리스마스 견장", short: "견장", kind: "after2h", minLevel: 13, maxLevel: 200, glyph: "🎄", hue: 150, sub: "클리프의 부탁 · Lv.13~200 · 2시간마다" },
+  { key: "christmas-2026-scroll", name: "크리스마스 견장 전용 혼돈의 주문서 60%", short: "견장 혼줌60%", kind: "after30m", minLevel: 13, maxLevel: 200, glyph: "📜", hue: 38, sub: "토르는 어디에? · Lv.13~200 · 30분마다" },
+];
+export function seasonalHomework(now = Date.now()) {
+  return now < CHRISTMAS_2026_END ? CHRISTMAS_2026_TASKS : [];
+}
+
 /** 레벨 제한은 숙제표·캐릭터 카드에서 함께 사용합니다. job: 직업 이름(만렙이 다른 직업, 예: 시그너스 120). */
 export function homeworkLevelAllowed(task, level, job = null) {
   const rule = task.parent ?? task;
@@ -47,6 +61,8 @@ export function homeworkJobBlocked(task, job) {
 
 /** 다시 할 수 있기까지 걸리는 시간(ms). daily 는 쓰지 않는다(00시 기준). */
 export function periodMs(kind) {
+  if (kind === "after30m") return 30 * 60_000;
+  if (kind === "after2h") return 2 * 3_600_000;
   if (kind === "after6h") return 6 * 3_600_000;
   if (kind === "after7d") return 7 * DAY_MS;
   return DAY_MS;
@@ -77,6 +93,11 @@ function toMillis(value) {
 export function homeworkState(kind, checkedAt, now) {
   const at = toMillis(checkedAt);
   if (at == null) return { done: false, next: null };
+  if (kind === "dailyKst") {
+    const offset = 9 * 3_600_000; // Asia/Seoul (UTC+09:00)
+    const start = Math.floor((now + offset) / DAY_MS) * DAY_MS - offset;
+    return at >= start ? { done: true, next: start + DAY_MS } : { done: false, next: null };
+  }
   if (kind === "daily") {
     // 오늘 00시 이후에 끝냈으면 오늘 몫은 했다. 다음 00시에 다시.
     return at >= startOfDay(now) ? { done: true, next: nextMidnight(now) } : { done: false, next: null };

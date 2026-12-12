@@ -4,7 +4,7 @@ import { attachFaceUrls, faceMarkup, missingFaceColumn } from "../character-face
 import { translateDbError } from "../db-error.js";
 import { BURST_COLORS, burstAt, celebrate, enterBoss, sfx } from "../effects.js";
 import { compareName, escapeHtml, formatCount } from "../format.js";
-import { DOJO_DAILY_GOAL, DOJO_RESET_POINTS, homeworkJobBlocked, homeworkLevelAllowed, RAIDS, RESET_KINDS, availableDay, periodMs, availableLabel, availableTime, clockRemain, dojoProgress, homeworkState, nextMidnight, resetDojoTotal, shortRemain } from "../homework-calc.js";
+import { DOJO_DAILY_GOAL, DOJO_RESET_POINTS, homeworkJobBlocked, homeworkLevelAllowed, RAIDS, RESET_KINDS, availableDay, periodMs, availableLabel, availableTime, clockRemain, dojoProgress, homeworkState, nextMidnight, resetDojoTotal, seasonalHomework, shortRemain } from "../homework-calc.js";
 import { asBig } from "../hunt-calc.js";
 import { jobRecord, maxLevelOf } from "../job-label.js";
 import { levelExpSeed } from "../level-exp-seed.js";
@@ -36,6 +36,7 @@ const BASE_COLUMNS = "id, name, level, exp, job, account_id, accounts(name), job
 const TABS = [
   { id: "all", label: "전체" },
   { id: "daily", label: "매일 00시" },
+  { id: "seasonal", label: "🎄 크리스마스 이벤트" },
   { id: "after6h", label: "6시간" },
   { id: "after24h", label: "24시간" },
   { id: "after7d", label: "7일" },
@@ -118,6 +119,7 @@ export async function render(root) {
         <span class="hw-total" data-total></span>
         <button type="button" class="hw-add-open" data-add-open>+ 숙제 추가</button>
       </div>
+      <aside class="hw-event-note ym-glass" data-seasonal-note hidden><span class="ym-chip">CHRISTMAS · 2027.01.07 00:00 KST 종료</span><p>완료 체크부터 타이머를 셉니다. 소다는 한국 시간 자정에 다시 열려요. 게임의 소다 초기화 시각과 견장·주문서의 수락/완료 기준은 아직 확인 중입니다.</p></aside>
       <div class="hw-hidden" data-hidden-list hidden></div>
       <form class="hw-add" data-add-form hidden>
         <span class="hw-add-title">숙제 추가</span>
@@ -176,6 +178,8 @@ export async function render(root) {
   let tab = "all";
   let loadId = 0;
   let painted = false;
+  let seasonalCount = seasonalHomework().length;
+  let nextSeasonalRefresh = Infinity;
   const managing = new Set(); // 표시할 캐릭터를 고르는 중인 숙제 카드
   const celebrated = new Set();
   // 방금 바꾼 기록을 되돌릴 때 쓸 예전 값: `${characterId}:${taskKey}` → { previous, generation }
@@ -195,7 +199,7 @@ export async function render(root) {
     return [...characters].sort((a, b) => compareName(accountLabel(a), accountLabel(b)) || (b.level ?? -1) - (a.level ?? -1) || a.name.localeCompare(b.name, "ko"));
   }
 
-  function allTasks() {
+  function allTasks(now = Date.now()) {
     const builtIn = [
       ...BOSS_ORDER.map((key) => {
         const boss = bosses.find((item) => item.key === key);
@@ -215,7 +219,7 @@ export async function render(root) {
       { key: "dojo", name: "무릉도장", kind: "daily", glyph: "武", img: "img/dojo-icon.png", hue: 25, sub: "매일 00시 초기화", needsTable: true },
     ];
     const custom = tasks.map((task) => ({ key: task.id, name: task.name, kind: task.reset_kind, glyph: [...task.name.trim()][0] || "숙", hue: 295, sub: `직접 추가 · ${RESET_KINDS[task.reset_kind]?.label ?? ""}`, custom: true, needsTable: true }));
-    return [...builtIn, ...custom];
+    return [...seasonalHomework(now).map((task) => ({ ...task, seasonal: true, needsTable: true, note: task.kind === "dailyKst" ? "사이트 기준: KST 자정 · 게임 초기화 시각 확인 중" : "사이트 기준: 완료 체크부터 · 게임 수락/완료 기준 확인 중" })), ...builtIn, ...custom];
   }
 
   function isEligible(task, character) {
@@ -240,8 +244,8 @@ export async function render(root) {
     return null;
   }
 
-  function visibleTasks() {
-    return allTasks().filter((task) => !hiddenTasks.has(task.key));
+  function visibleTasks(now = Date.now()) {
+    return allTasks(now).filter((task) => !hiddenTasks.has(task.key));
   }
 
   function checkedAt(task, character) {
@@ -325,10 +329,10 @@ export async function render(root) {
       ? `${character.name} · ${task.name} 끝냄${state.next ? ` · ${shortRemain(state.next - now)} 뒤 다시` : ""}`
       : `${character.name} · ${task.name} 하기${at ? ` · 마지막 ${formatStamp(at)}` : ""}`;
     const remain = state.done
-      ? `<small class="is-day">${escapeHtml(availableDay(state.next, now))}</small><small class="is-at">${escapeHtml(availableTime(state.next))} 가능</small>`
+      ? `<small class="is-day">${escapeHtml(task.kind === "dailyKst" ? "한국 시간" : availableDay(state.next, now))}</small><small class="is-at">${escapeHtml(task.kind === "dailyKst" ? "00:00" : availableTime(state.next))} 가능</small>`
       : `<small class="is-ready">지금 가능</small>`;
     const below = state.done
-      ? `<span class="hw-left" data-remain="${state.next}" title="다시 가능까지 남은 시간">${shortRemain(state.next - now)}</span>`
+      ? `<span class="hw-left" data-remain="${state.next}"${task.seasonal ? " data-live-remain" : ""} title="다시 가능까지 남은 시간">${task.seasonal ? clockRemain(state.next - now) : shortRemain(state.next - now)}</span>`
       : `<span class="hw-left">${at ? `마지막 ${escapeHtml(shortStamp(at))}` : "기록 없음"}</span>`;
     const undo = undoSlots.has(key) ? `<button type="button" class="hw-tiny" data-undo="${escapeHtml(task.key)}" data-character="${character.id}">취소</button>` : "";
     return `<div class="hw-tcell">
@@ -455,10 +459,10 @@ export async function render(root) {
     }
     const ratio = states.length ? doneCount / states.length : 0;
     const full = states.length > 0 && readyCount === 0;
-    return `<section class="hw-card${full ? " is-full" : ""}" data-task-card="${escapeHtml(task.key)}" style="--i:${Math.min(index, 8)};--deg:${ratio * 360}deg">
+    return `<section class="hw-card${task.seasonal ? " is-seasonal" : ""}${full ? " is-full" : ""}" data-task-card="${escapeHtml(task.key)}" style="--i:${Math.min(index, 8)};--deg:${ratio * 360}deg">
       <header class="hw-card-head">
         <span class="hw-card-icon">${icon}</span>
-        <span class="hw-card-title"><strong>${escapeHtml(task.name)} 숙제표</strong><small>${escapeHtml(task.sub)}</small>${task.note ? `<small class="hw-card-note">${escapeHtml(task.note)}</small>` : ""}</span>
+        <span class="hw-card-title"><strong>${escapeHtml(task.name)} 숙제표</strong><small>${escapeHtml(task.sub)}</small>${task.note ? `<small class="hw-card-note${task.seasonal ? " is-rule" : ""}">${escapeHtml(task.note)}</small>` : ""}</span>
         ${task.key === "dojo" ? `<a class="hw-mini hw-link" href="/dojo/?log">자세한 기록</a>` : ""}
         ${sortUnit && !isManaging && people.length > 1
           ? `<span class="hw-sortby" role="group" aria-label="${escapeHtml(task.name)} 정렬 기준"><small>정렬</small>${task.modes
@@ -477,7 +481,7 @@ export async function render(root) {
   }
 
   function paintTabs() {
-    root.querySelector("[data-tabs]").innerHTML = TABS.map((item) => `<button type="button" class="hw-tab${tab === item.id ? " is-on" : ""}" role="tab" aria-selected="${tab === item.id}" data-tab="${item.id}">${item.label}</button>`).join("");
+    root.querySelector("[data-tabs]").innerHTML = TABS.filter((item) => item.id !== "seasonal" || seasonalHomework().length).map((item) => `<button type="button" class="hw-tab${tab === item.id ? " is-on" : ""}" role="tab" aria-selected="${tab === item.id}" data-tab="${item.id}">${item.label}</button>`).join("");
   }
 
   function paintCards() {
@@ -487,17 +491,24 @@ export async function render(root) {
     for (let node = cardsBox.parentElement; node; node = node.parentElement) ancestors.push([node, node.scrollTop]);
     const now = Date.now();
     paintTabs();
-    const list = visibleTasks().filter((task) => tab === "all" || task.kind === tab);
+    const list = visibleTasks(now).filter((task) => tab === "all" || task.kind === tab || (tab === "daily" && task.kind === "dailyKst") || (tab === "seasonal" && task.seasonal));
+    root.querySelector("[data-seasonal-note]").hidden = tab !== "seasonal";
+    root.querySelector("[data-clocks]").hidden = tab === "seasonal";
     paintHidden();
     let total = 0;
     let done = 0;
+    nextSeasonalRefresh = Infinity;
     for (const task of list) {
       if (task.needsTable && !ready) continue;
       for (const character of characters) {
         if (!isEligible(task, character)) continue;
         for (const unit of unitsOf(task)) {
           total += 1;
-          if (stateOf(unit, character, now).done) done += 1;
+          const state = stateOf(unit, character, now);
+          if (state.done) {
+            done += 1;
+            if (task.seasonal) nextSeasonalRefresh = Math.min(nextSeasonalRefresh, state.next);
+          }
         }
       }
     }
@@ -586,17 +597,18 @@ export async function render(root) {
   }
 
   // 남은 시간 글자만 고친다. 초기화 시각이 지난 칸이 있으면 카드를 다시 그린다.
-  function refreshRemains() {
+  function refreshRemains(liveOnly = false) {
     const now = Date.now();
     let expired = false;
-    for (const node of cardsBox.querySelectorAll("[data-remain]")) {
+    for (const node of cardsBox.querySelectorAll(liveOnly ? "[data-live-remain]" : "[data-remain]")) {
       const next = Number(node.dataset.remain);
       if (!next) continue;
       if (next <= now) {
         expired = true;
         break;
       }
-      node.textContent = shortRemain(next - now);
+      const text = node.hasAttribute("data-live-remain") ? clockRemain(next - now) : shortRemain(next - now);
+      if (node.textContent !== text) node.textContent = text;
     }
     if (expired) paintCards();
   }
@@ -1309,7 +1321,13 @@ export async function render(root) {
     }
     ticks += 1;
     paintClocks();
-    if (ticks % 30 === 0) refreshRemains();
+    const activeCount = seasonalHomework().length;
+    if (activeCount !== seasonalCount) {
+      seasonalCount = activeCount;
+      if (!activeCount && tab === "seasonal") tab = "all";
+      paintCards();
+    } else if (Date.now() >= nextSeasonalRefresh) paintCards();
+    refreshRemains(ticks % 30 !== 0);
   }, 1000);
 
   buildClocks();

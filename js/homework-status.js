@@ -1,5 +1,5 @@
 import { bosses } from "./boss-cooldown.js";
-import { DOJO_DAILY_GOAL, homeworkJobBlocked, homeworkLevelAllowed, RAIDS, dojoProgress, homeworkState } from "./homework-calc.js";
+import { DOJO_DAILY_GOAL, homeworkJobBlocked, homeworkLevelAllowed, RAIDS, dojoProgress, homeworkState, seasonalHomework } from "./homework-calc.js";
 
 // 캐릭터 카드에 붙이는 숙제 요약: 숙제 체크리스트와 같은 기준(할 수 있는 캐릭터·숨긴 숙제·완료 판단)으로 읽기만 한다.
 // 표가 아직 없으면(sql/030·031·033 실행 전) 그 부분만 빼고 보여 준다.
@@ -45,7 +45,7 @@ export async function loadHomeworkStatus(supabase) {
   /** 그 캐릭터가 할 숙제 [{ key, short, name, done, next }] */
   return function statusFor(characterId, now = Date.now()) {
     const bossRow = bossRows.get(characterId) ?? {};
-    return tasks
+    return [...(tablesReady ? seasonalHomework(now).filter((task) => !hidden.has(task.key)) : []), ...tasks]
       .filter((task) => homeworkLevelAllowed(task, bossRow.level, bossRow.job) && !homeworkJobBlocked(task, bossRow.job) && (task.boss ? Boolean(bossRow[task.boss.columnEnabled]) : !membersReady || members.has(`${characterId}:${task.group ?? task.key}`)))
       .map((task) => {
         const checkedAt = task.boss ? bossRow[task.boss.columnAt] : checks.get(`${characterId}:${task.key}`);

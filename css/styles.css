@@ -19634,3 +19634,13 @@ input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled), input
 @media (prefers-reduced-motion: reduce) { .qc-dchk { animation: none; transition: none; } .qc-dchk.is-done .qc-done-box { animation: none; } }
 .qc-dchk .qc-done-box { width: 24px; height: 24px; border-radius: 8px; }
 .qc-dchk .qc-done-box svg { width: 15px; height: 15px; }
+
+/* 크리스마스 숙제: 기존 캐릭터별 표·체크를 그대로 사용한다. */
+.hw-event-note { padding: 16px 20px; margin: 0 0 20px; border-color: color-mix(in srgb,var(--violet) 25%,var(--line)); animation: ym-fade-up .25s both; }
+.hw-event-note[hidden] { display: none; }
+.hw-event-note p { margin: 10px 0 0; color: var(--muted); font-size: 12px; line-height: 1.8; }
+@media (prefers-reduced-motion: reduce) { .hw-event-note { animation: none; } }
+
+.hw-clocks[hidden] { display: none; }
+.hw-card-title .hw-card-note.is-rule::before { display: none; }
+.hw-card.is-seasonal .hw-card-title strong { white-space: normal; line-height: 1.5; overflow-wrap: anywhere; }
