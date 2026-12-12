@@ -36,9 +36,9 @@ export const RAIDS = [
 // 공식 이벤트: https://maple.land/board/events/o2n8rme35zch7jvkc26dv3qn
 const CHRISTMAS_2026_END = Date.parse("2027-01-07T00:00:00+09:00");
 const CHRISTMAS_2026_TASKS = [
-  { key: "christmas-2026-soda", name: "특제 소다", short: "소다", kind: "dailyKst", minLevel: 30, glyph: "🥤", hue: 165, sub: "산타 카밀라의 특제 소다 만들기 · Lv.30 이상 · 매일 1회 (한국 시간)" },
-  { key: "christmas-2026-shoulder", name: "크리스마스 견장", short: "견장", kind: "after2h", minLevel: 13, maxLevel: 200, glyph: "🎄", hue: 150, sub: "클리프의 부탁 · Lv.13~200 · 2시간마다" },
-  { key: "christmas-2026-scroll", name: "크리스마스 견장 전용 혼돈의 주문서 60%", short: "견장 혼줌60%", kind: "after30m", minLevel: 13, maxLevel: 200, glyph: "📜", hue: 38, sub: "토르는 어디에? · Lv.13~200 · 30분마다" },
+  { key: "christmas-2026-soda", img: "/img/christmas-2026/soda.svg", name: "특제 소다", short: "소다", kind: "dailyKst", minLevel: 30, glyph: "🥤", hue: 165, sub: "산타 카밀라의 특제 소다 만들기 · Lv.30 이상 · 매일 1회 (한국 시간)" },
+  { key: "christmas-2026-shoulder", img: "/img/christmas-2026/shoulder.svg", name: "크리스마스 견장", short: "견장", kind: "after2h", minLevel: 13, maxLevel: 200, glyph: "🎄", hue: 150, sub: "클리프의 부탁 · Lv.13~200 · 2시간마다" },
+  { key: "christmas-2026-scroll", img: "/img/christmas-2026/scroll.svg", name: "크리스마스 견장 전용 혼돈의 주문서 60%", short: "견장 혼줌60%", kind: "after30m", minLevel: 13, maxLevel: 200, glyph: "📜", hue: 38, sub: "토르는 어디에? · Lv.13~200 · 30분마다" },
 ];
 export function seasonalHomework(now = Date.now()) {
   return now < CHRISTMAS_2026_END ? CHRISTMAS_2026_TASKS : [];

@@ -37,6 +37,10 @@ try {
     await page.locator('[data-tab="seasonal"]').click();
     assert.equal(await page.locator("[data-task-card]").count(), 3);
     for (const key of keys) {
+      const image = card(key).locator(".hw-card-icon img");
+      assert.match(await image.getAttribute("src"), /\/img\/christmas-2026\/(soda|shoulder|scroll)\.svg$/);
+      await image.evaluate((img) => img.decode());
+      assert.ok(await image.evaluate((img) => img.naturalWidth > 0), "실제 보상 이미지 로드");
       await card(key).locator("[data-manage]").click();
       await card(key).locator("[data-enable]").locator("..").click();
       await card(key).locator("[data-manage]").click();
