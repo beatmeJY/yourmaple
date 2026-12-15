@@ -51,7 +51,7 @@ assert.equal(seedPortalLocation(240010100,101010000,[{n:'elli00',to:101010000,x:
   assert.equal(taxi.steps[0].portal.travel.kind,'taxi');assert.equal(taxi.fee,0n);assert.equal(taxi.feeUnknown,0);assert.equal(taxi.seconds,0);
   assert.equal(travelPathOptions(g,682000000,600000000)[0].steps[0].portal.travel.kind,'taxi','택시는 왕복');
   const sub=travelPathOptions(g,103000000,682000000)[0];
-  assert.deepEqual(sub.steps.map(s=>s.portal.travel.kind),['subway','taxi']);assert.equal(sub.seconds,60);
+  assert.deepEqual(sub.steps.map(s=>s.portal.travel.kind),['subway','taxi']);assert.equal(sub.seconds,60);assert.equal(sub.fee,5000n);assert.equal(sub.feeUnknown,0,'지하철 5,000메소');
   assert.equal(travelPathOptions(g,600000000,103000000)[0].steps[0].portal.travel.seconds,60,'지하철은 왕복');
   assert.equal(travelScheduleLabel(sub.steps[0].portal.travel),'매시 00·10·20·30·40·50분 출발');
 }

@@ -15,13 +15,14 @@ export const TRAVEL_ROUTES = [
   {a:101010000,b:240010100,label:'마법의 씨앗',kind:'seed',seconds:0,requires:'seed'},
   {a:200080200,b:200082100,label:'마법석 활성화 주문서',kind:'scroll',seconds:0,requires:'towerScroll'},
   {a:222020200,b:222020100,label:'헬리오스탑 엘리베이터',kind:'elevator',seconds:null},
-  // 사용자 확인 규칙(2026-12-15 [진술]): NLC 택시는 공짜·즉시·무제한 왕복, 커닝시티 ↔ 뉴리프시티 지하철은 매 10분 출발·1분 이동.
+  // 사용자 확인 규칙(2026-12-15 [진술]): NLC 택시는 공짜·즉시·무제한 왕복, 커닝시티 ↔ 뉴리프시티 지하철은 매 10분 출발·1분 이동·5,000메소.
   {a:600000000,b:682000000,label:'NLC 택시',kind:'taxi',seconds:0},
   {a:103000000,b:600000000,label:'커닝시티 ↔ 뉴리프시티 지하철',kind:'subway',seconds:60,interval:10},
 ];
 function travelFare(route,from,to){
   if(route.kind==='seed')return 30000;
   if(route.kind==='taxi')return 0;
+  if(route.kind==='subway')return 5000; // 2026-12-15 사용자 확인 [진술]
   if(route.kind==='crane'&&route.seconds===60)return 1000;
   if(route.kind!=='ship')return null;
   if(from===101000000&&to===310000000 || from===310000000&&to===200000000)return 800;
