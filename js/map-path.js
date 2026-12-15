@@ -14,7 +14,7 @@ export function shortestMapPath(maps, from, to, { includeConditional = false, mo
     pending.delete(current);if(base(current)===to){reached=current;break;}
     const here=base(current),zone=current.includes('#')?Number(current.split('#')[1]):-1;
     const portals = [...(byId.get(here).portals ?? [])].sort((a,b)=>Number(!!a.c)-Number(!!b.c))
-      .filter(p=>zone<0||portalZone(here,p.n)===zone);
+      .filter(p=>zone<0||p.travel||portalZone(here,p.n)===zone);
     for(const portal of portals){
       const target=String(portal.to),arrive=portalZone(target,portal.tp);
       const next=arrive<0?target:`${target}#${arrive}`;

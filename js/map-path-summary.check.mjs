@@ -7,7 +7,7 @@ const edge=(a,b)=>graph.find(m=>m.source_id===a).portals.find(p=>p.to===b).trave
 assert.equal(edge(101000000,130000000).meso,1000);assert.equal(edge(130000000,200000000).meso,1000);assert.equal(edge(200000000,130000000).meso,1000);
 assert.equal(edge(101000000,200000000).meso,6000);assert.equal(edge(101010000,240010100).meso,30000);assert.equal(edge(200000000,250000000).meso,1000);
 assert.equal(edge(130000000,101000000).meso,6000,'별도 정정 없는 역방향 배 기본 요금');
-assert.equal(edge(250000000,251000000).meso,null);assert.equal(edge(230000000,251000000).meso,null);
+assert.equal(edge(250000100,251000000).meso,null);assert.equal(edge(230000000,251000000).meso,null);
 const route={hops:2,shipCount:1,shipSeconds:240,shipUnknown:0,fee:31000n,feeUnknown:1,required:['seed','victoriaScroll']};
 assert.equal(shipLabel(route),'배 4분');assert.equal(shipLabel({...route,shipCount:0}),'배 안 탐');
 assert.equal(routeMapLabel(route),'총 3개 맵 · 중간 경유 1개');assert.ok(routeFareLabel(route).includes('31,000'));assert.ok(routeFareLabel(route).includes('별도'));

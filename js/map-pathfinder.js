@@ -16,9 +16,12 @@ export async function loadMapGraph() {
   if (loading) return loading;
   loading = (async () => {
     const client = await getSupabase(), rows = [];
+    let withReturn = true;
     for (let offset = 0;; offset += 1000) {
-      const result = await client.from("catalog_maps").select("source_id,name,street_name,portals")
+      // return_map(마을 귀환 주문서 도착 마을)은 sql/119 이후에만 있다. 없으면 빼고 다시 읽는다.
+      let result = await client.from("catalog_maps").select(withReturn ? "source_id,name,street_name,portals,return_map" : "source_id,name,street_name,portals")
         .order("source_id", { ascending: true }).range(offset, offset + 999);
+      if (result.error && withReturn && /42703|return_map/.test(`${result.error.code} ${result.error.message}`)) { withReturn = false; offset -= 1000; continue; }
       if (result.error) throw result.error;
       rows.push(...(result.data ?? []).map(m => ({ ...m, portals: playerPortals(m.portals) })));
       if ((result.data?.length ?? 0) < 1000) break;
@@ -123,7 +126,9 @@ export async function mountMapPathfinder(body, output, from = null) {
       const names=route.steps.filter(s=>s.portal.travel).map(s=>s.portal.travel.label);
       const via=route.steps.filter(s=>s.portal.travel).slice(0,-1).map(s=>s.to.name);
       const shortVia=via.map(name=>name.split(':').at(-1).trim());
-      const title=shortVia.length?`${shortVia.join(' · ')} 경유`:route.required.length?'씨앗·주문서 지름길':route.shipCount?'배 직행':'배 없이 이동';
+      // 배가 아닌 교통편(택시·학·귀환서 등)을 쓰면 제목에 이름을 보여 준다(2026-12-15).
+      const rides=[...new Set(route.steps.map(s=>({taxi:'택시',crane:'학',dolphin:'돌고래',subway:'지하철',return:'마을 귀환서'})[s.portal.travel?.kind]).filter(Boolean))];
+      const title=shortVia.length&&route.shipCount?`${shortVia.join(' · ')} 경유`:route.required.length?'씨앗·주문서 지름길':route.shipCount?'배 직행':rides.length?`${rides.join(' · ')} 이용`:'걸어서 이동';
       const explanation=routeReason(route,routes);
       const shortItems={seed:'씨앗',towerScroll:'마법석 주문서',victoriaScroll:'빅토리아 귀환서'};
       const unknownCost=route.feeUnknown?(route.required.includes('victoriaScroll')?'+ 귀환서 비용 별도':route.required.includes('towerScroll')?'+ 마법석 주문서 비용 별도':'+ 추가 요금 미확인'):'';

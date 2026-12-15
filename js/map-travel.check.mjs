@@ -14,7 +14,7 @@ const raw=[{source_id:101010000,portals:[{to:240010100}]},{source_id:240010100,p
 assert.equal(shortestMapPath(travelGraph(raw),101010000,240010100),null,'씨앗 연결이 공짜 도보로 새지 않아야 함');
 assert.equal(shortestMapPath(travelGraph(maps),200080200,200082100),null);
 assert.equal(shortestMapPath(travelGraph(maps,{towerScroll:true}),200080200,200082100).length,1);
-assert.equal(shortestMapPath(travelGraph(maps),250000000,251000000)[0].portal.travel.seconds,0);
+assert.equal(shortestMapPath(travelGraph(maps),250000100,251000000)[0].portal.travel.seconds,0);
 assert.equal(shortestMapPath(travelGraph(maps),230000000,251000000)[0].portal.travel.seconds,0);
 assert.equal(shortestMapPath(travelGraph(maps),200000000,250000000)[0].portal.travel.seconds,60);
 assert.equal(travelTimeLabel({seconds:null}),'이동 시간 미확인');assert.equal(travelTimeLabel({seconds:0}),'즉시 이동');
@@ -58,3 +58,25 @@ assert.equal(seedPortalLocation(240010100,101010000,[{n:'elli00',to:101010000,x:
   assert.equal(sub.steps[1].portal.travel.npc['103000100'].name,'개찰구');assert.equal(travelPathOptions(g,600000000,103000000)[0].steps[1].portal.travel.npc['600010001'].name,'NLC 개찰구');
   assert.equal(travelScheduleLabel(sub.steps[1].portal.travel),'매시 00·10·20·30·40·50분 출발');
 }
+// 빅토리아 중형택시·마을 귀환 주문서(return_map)·무릉 사원 학(2026-12-15)
+{
+  const towns=[104000000,100000000,102000000,101000000,103000000,120000000];
+  const g=[...towns.map(source_id=>({source_id,portals:[]})),
+    {source_id:100010000,name:'헤네시스 동쪽 언덕',return_map:100000000,portals:[{n:'east00',to:101010101}]},
+    {source_id:101010101,name:'엘리니아 동쪽숲',return_map:101000000,portals:[]},
+    {source_id:250000000,portals:[{n:'portal6',to:250000100}]},{source_id:250000100,portals:[{n:'out',to:250000000}]},{source_id:251000000,portals:[]}];
+  const t=travelPathOptions(g,102000000,120000000)[0];
+  assert.equal(t.steps.length,1);assert.equal(t.steps[0].portal.travel.kind,'taxi');assert.equal(t.feeUnknown,1,'빅토리아 택시 요금 미확인');
+  assert.equal(t.steps[0].portal.travel.npc['102000000'].id,1022001);
+  const r=travelPathOptions(g,100010000,101000000)[0];
+  assert.deepEqual(r.steps.map(s=>s.portal.travel?.kind??'walk'),['walk','return'],'엘리니아 동쪽숲까지 걸어가 마을 귀환서');
+  assert.equal(r.fee,0n);assert.equal(r.feeUnknown,0,'귀환서는 무료');
+  assert.equal(travelPathOptions(g,250000000,251000000)[0].steps.at(-1).portal.travel.kind,'crane','무릉 → 무릉 사원 → 학');
+  assert.equal(travelPathOptions(g,251000000,250000000)[0].steps[0].portal.travel.kind,'crane');
+}
+// 층이 나뉜 맵에서도 귀환서는 어느 층에서나 쓸 수 있다.
+{
+  const g=[{source_id:610010103,portals:[{n:'A4_4',to:610010005,tp:'portal4'}]},{source_id:610010005,return_map:682000000,portals:[{n:'portal1',to:610020000}]},{source_id:610020000,portals:[]},{source_id:682000000,portals:[]}];
+  assert.deepEqual(shortestMapPath(travelGraph(g),610010103,682000000).map(s=>s.portal.n),['A4_4','마을 귀환 주문서']);
+}
+console.log('빅토리아 택시·마을 귀환서·무릉 사원 학 통과');
