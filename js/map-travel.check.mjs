@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';import {travelGraph,TRAVEL_ROUTES,travelTimeLabel,travelScheduleLabel,seedPortalLocation} from './map-travel.js';import {shortestMapPath} from './map-path.js';
+import assert from 'node:assert/strict';import {travelGraph,TRAVEL_ROUTES,travelTimeLabel,travelScheduleLabel,seedPortalLocation,travelPathOptions} from './map-travel.js';import {shortestMapPath} from './map-path.js';
 const ids=[...new Set(TRAVEL_ROUTES.flatMap(r=>[r.a,r.b]).concat([100000000,103000000]))];
 const maps=ids.map(source_id=>({source_id,portals:[]}));
 let g=travelGraph(maps);
@@ -44,3 +44,14 @@ assert.equal(seedPortalLocation(101010000,240010100,[{...seedPoint,u:true}]),nul
 assert.equal(seedPortalLocation(101010000,240010100,[seedPoint,seedPoint]),null);
 assert.equal(seedPortalLocation(200000000,240010100,[seedPoint]),null);
 assert.equal(seedPortalLocation(240010100,101010000,[{n:'elli00',to:101010000,x:938,y:267}]).n,'elli00');
+// NLC 택시(공짜·즉시)와 커닝시티 ↔ 뉴리프시티 지하철(10분마다·1분)
+{
+  const g=[{source_id:103000000,name:'커닝시티',portals:[]},{source_id:600000000,name:'뉴리프시티',portals:[]},{source_id:682000000,name:'헌티드 하우스',portals:[]}];
+  const taxi=travelPathOptions(g,600000000,682000000)[0];
+  assert.equal(taxi.steps[0].portal.travel.kind,'taxi');assert.equal(taxi.fee,0n);assert.equal(taxi.feeUnknown,0);assert.equal(taxi.seconds,0);
+  assert.equal(travelPathOptions(g,682000000,600000000)[0].steps[0].portal.travel.kind,'taxi','택시는 왕복');
+  const sub=travelPathOptions(g,103000000,682000000)[0];
+  assert.deepEqual(sub.steps.map(s=>s.portal.travel.kind),['subway','taxi']);assert.equal(sub.seconds,60);
+  assert.equal(travelPathOptions(g,600000000,103000000)[0].steps[0].portal.travel.seconds,60,'지하철은 왕복');
+  assert.equal(travelScheduleLabel(sub.steps[0].portal.travel),'매시 00·10·20·30·40·50분 출발');
+}
