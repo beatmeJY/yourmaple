@@ -1,26 +1,33 @@
+import { portalZone } from "./map-portals.js";
 // 방향별 연결을 그대로 사용한다. 보행 시간이 없으므로 실제 최단 시간이라고 표현하지 않는다.
 export function shortestMapPath(maps, from, to, { includeConditional = false, mode = 'hops', blockedEdges = new Set() } = {}) {
   const byId = new Map(maps.map(m => [String(m.source_id), m]));
   from = String(from); to = String(to);
   if (!byId.has(from) || !byId.has(to)) return null;
+  // 층이 나뉜 맵(MAP_ZONES)은 "맵#무리" 칸으로 따로 센다. 출발 맵은 어느 층에서든 시작할 수 있게 그냥 맵 번호로 둔다.
+  const base = key => key.split('#')[0];
   const previous = new Map([[from, null]]), costs = new Map([[from,[0,0,0]]]), pending = new Set([from]);
+  let reached = null;
   const compare=(a,b)=>a[0]-b[0]||a[1]-b[1]||a[2]-b[2];
   while(pending.size){
     let current=null;for(const id of pending)if(current===null||compare(costs.get(id),costs.get(current))<0)current=id;
-    pending.delete(current);if(current===to)break;
-    const portals = [...(byId.get(current).portals ?? [])].sort((a,b)=>Number(!!a.c)-Number(!!b.c));
+    pending.delete(current);if(base(current)===to){reached=current;break;}
+    const here=base(current),zone=current.includes('#')?Number(current.split('#')[1]):-1;
+    const portals = [...(byId.get(here).portals ?? [])].sort((a,b)=>Number(!!a.c)-Number(!!b.c))
+      .filter(p=>zone<0||portalZone(here,p.n)===zone);
     for(const portal of portals){
-      const next=String(portal.to);
-      if((!includeConditional&&portal.c)||!byId.has(next)||blockedEdges.has(pathEdgeKey(current,portal)))continue;
+      const target=String(portal.to),arrive=portalZone(target,portal.tp);
+      const next=arrive<0?target:`${target}#${arrive}`;
+      if((!includeConditional&&portal.c)||!byId.has(target)||blockedEdges.has(pathEdgeKey(here,portal)))continue;
       const old=costs.get(current),travel=portal.travel;
       const cost=mode==='travel'?[old[0]+Number(!!travel&&travel.seconds==null),old[1]+(travel?.seconds??0),old[2]+1]:[0,0,old[2]+1];
       if(costs.has(next)&&compare(cost,costs.get(next))>=0)continue;
       costs.set(next,cost);previous.set(next,{from:current,portal});pending.add(next);
     }
   }
-  if(!previous.has(to))return null;
+  if(!reached)return null;
   const steps=[];
-  for(let id=to;previous.get(id);){const edge=previous.get(id);steps.push({from:byId.get(edge.from),to:byId.get(id),portal:edge.portal});id=edge.from;}
+  for(let id=reached;previous.get(id);){const edge=previous.get(id);steps.push({from:byId.get(base(edge.from)),to:byId.get(base(id)),portal:edge.portal});id=edge.from;}
   return steps.reverse();
 }
 

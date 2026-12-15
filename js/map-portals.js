@@ -7,3 +7,16 @@ export function playerPortals(portals) {
   const realTargets = new Set(portals.filter(p => !isGm(p)).map(p => String(p?.to)));
   return portals.filter(p => !isGm(p) || !realTargets.has(String(p?.to)));
 }
+
+// 한 맵 안에서 층끼리 걸어서 못 오가는 맵(2026-12-15 사용자 제보 [진술]).
+// 들어온 포탈과 같은 무리의 포탈로만 나갈 수 있다. 길찾기에서만 쓴다.
+// 잊힌 길: 위층 portal1·5·6, 아래층 portal2·3·4 (포탈 y 좌표로 확인 [실측])
+export const MAP_ZONES = {
+  "610010005": [["portal1", "portal5", "portal6"], ["portal2", "portal3", "portal4"]],
+};
+// 그 포탈 이름이 몇 번째 무리인지. 나뉜 맵이 아니거나 모르는 이름이면 -1
+export function portalZone(mapId, portalName) {
+  const zones = MAP_ZONES[String(mapId)];
+  if (!zones || !portalName) return -1;
+  return zones.findIndex(names => names.includes(String(portalName)));
+}
