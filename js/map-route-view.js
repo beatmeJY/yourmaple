@@ -7,6 +7,11 @@ import { catalogError } from './catalog.js';
 import { escapeHtml, formatCount } from './format.js';
 import { travelTimeLabel, travelScheduleLabel, seedPortalLocation } from './map-travel.js';
 
+// 받침이 있으면 "을", 없으면 "를"(개찰구를·학을). 한글로 끝나지 않으면 "을(를)".
+const withObject = name => {
+  const code = String(name).charCodeAt(String(name).length - 1) - 0xac00;
+  return code >= 0 && code <= 11171 ? `${name}${code % 28 ? '을' : '를'}` : `${name}을(를)`;
+};
 const version = v => /^[a-z]{3}\/\d{1,4}(?:\.\d{1,3})?$/.test(String(v??'')) ? v : '';
 const frameOf = (render,minimap,mini) => !mini && render?.w>0 && render?.h>0 ? {w:render.w,h:render.h,x:render.ox,y:render.oy}
   : mini && minimap?.w>0 && minimap?.h>0 ? {w:minimap.w,h:minimap.h,x:-minimap.cx,y:-minimap.cy}:null;
@@ -53,17 +58,23 @@ export async function mountRouteGuide(host,route,start) {
         if (incoming?.tp) entryPortal = result.data.portals?.find(p => p.n===incoming.tp) ?? null;
       }
       const seedLocation=portal?.travel?.kind==='seed'?seedPortalLocation(node.source_id,portal.to,result.data.portals):null;
+      // 교통편을 태워 주는 NPC 가 이 맵에 있으면 그 자리를 금색으로 보여 주고 "눌러서 이동"으로 안내한다(2026-12-15 사용자 요청).
+      const rideNpc=portal?.travel?.npc?.[String(node.source_id)];
+      const rideSpot=rideNpc?(result.data.npcs??[]).find(n=>Number(n.id)===Number(rideNpc.id)&&Number.isFinite(n.x)&&Number.isFinite(n.y)):null;
       let mini=!version(art?.v),fallback=false;
       const render=()=>{
         const v=mini?version(minimap?.v):version(art?.v),frame=frameOf(art,minimap,mini);
         if(!v){slot.innerHTML='<p class="hint">맵 이미지가 없습니다. 위 지도 링크와 이동 안내를 이용해 주세요.</p>';return;}
-        const position=routePortalPosition(frame,seedLocation??portal);
+        const npcPoint=rideSpot?mapPoint(frame,rideSpot.x,rideSpot.y):null;
+        const npcPosition=npcPoint?{x:npcPoint.left,y:npcPoint.top}:null;
+        const position=npcPosition??routePortalPosition(frame,seedLocation??portal);
         const entryPosition=routePortalPosition(frame,entryPortal);
         const shared=position && entryPosition && position.x===entryPosition.x && position.y===entryPosition.y;
-        const markers=shared ? portalMarkerHtml(position,'both') : portalMarkerHtml(entryPosition,'entry',i===nodes.length-1?'goal':'')+portalMarkerHtml(position,'next',i===0?'start':'');
-        slot.innerHTML=`<div class="map-route-image-frame"><img class="map-route-map-image" data-route-map src="https://maplestory.io/api/${v}/map/${encodeURIComponent(String(map.source_id))}/${mini?'minimap':'render/900'}" alt="${escapeHtml(node.name)} 맵" width="${frame?.w??1200}" height="${frame?.h??600}" loading="lazy" decoding="async"/>${markers}</div><p class="hint" data-route-image-note>${portal?.travel?.kind==='seed'?(position?'마법의 씨앗을 사용하는 포탈이에요.':'씨앗 포탈의 정확한 위치는 확인 중이에요.'):portal?.travel?'교통수단 탑승 위치 좌표는 아직 등록되지 않았어요. 선착장·NPC 또는 안내된 이동 수단을 이용해 주세요.':portal&&!position?'이 포탈의 정확한 위치는 확인 중이에요. 이동 안내와 지도 링크를 확인해 주세요.':mini?'전체 그림 대신 미니맵으로 표시했어요.':''}</p>`;
+        const markers=shared ? portalMarkerHtml(position,'both') : portalMarkerHtml(entryPosition,'entry',i===nodes.length-1?'goal':'')+portalMarkerHtml(position,'next',i===0?'start':'',npcPosition?`${rideNpc.name} 클릭`:'');
+        slot.innerHTML=`<div class="map-route-image-frame"><img class="map-route-map-image" data-route-map src="https://maplestory.io/api/${v}/map/${encodeURIComponent(String(map.source_id))}/${mini?'minimap':'render/900'}" alt="${escapeHtml(node.name)} 맵" width="${frame?.w??1200}" height="${frame?.h??600}" loading="lazy" decoding="async"/>${markers}</div><p class="hint" data-route-image-note>${portal?.travel?.kind==='seed'?(position?'마법의 씨앗을 사용하는 포탈이에요.':'씨앗 포탈의 정확한 위치는 확인 중이에요.'):portal?.travel&&npcPosition?`금색으로 표시한 ${escapeHtml(withObject(rideNpc.name))} 눌러 이동해요.`:portal?.travel?'교통수단 탑승 위치 좌표는 아직 등록되지 않았어요. 선착장·NPC 또는 안내된 이동 수단을 이용해 주세요.':portal&&!position?'이 포탈의 정확한 위치는 확인 중이에요. 이동 안내와 지도 링크를 확인해 주세요.':mini?'전체 그림 대신 미니맵으로 표시했어요.':''}</p>`;
         const instruction=slot.closest('[data-route-stop]').querySelector('[data-route-instruction]');
         if(instruction&&portal&&(!portal.travel||seedLocation))instruction.textContent=`${position?'금색으로 표시한 포탈':'위치 확인 중인 포탈'}로 이동 → ${route.steps[i].to.name}`;
+        else if(instruction&&npcPosition)instruction.textContent=`${withObject(rideNpc.name)} 눌러 이동 → ${route.steps[i].to.name}`;
         const image=slot.querySelector('[data-route-map]');
         image.onload=()=>{
           if(!image.isConnected||!frame)return;

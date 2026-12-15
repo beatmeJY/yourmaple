@@ -6,8 +6,8 @@ export const TRAVEL_ROUTES = [
   {a:200000000,b:240000000,label:'오르비스 ↔ 리프레 정기선',kind:'ship',seconds:300,interval:10},
   {a:200000000,b:260000000,label:'오르비스 ↔ 아리안트 정기선',kind:'ship',seconds:300,interval:10},
   {a:200000000,b:250000000,label:'학',kind:'crane',seconds:60},
-  {a:250000000,b:251000000,label:'학',kind:'crane',seconds:0},
-  {a:230000000,b:251000000,label:'돌고래',kind:'dolphin',seconds:0},
+  {a:250000000,b:251000000,label:'학',kind:'crane',seconds:0,npc:{251000000:{id:2090005,name:'학'}}},
+  {a:230000000,b:251000000,label:'돌고래',kind:'dolphin',seconds:0,npc:{230000000:{id:2060009,name:'돌고래'}}},
   {a:101000000,b:130000000,label:'엘리니아 ↔ 에레브 배',kind:'ship',seconds:120},
   {a:101000000,b:310000000,label:'엘리니아 ↔ 에델슈타인 배',kind:'ship',seconds:120},
   {a:310000000,b:200000000,label:'에델슈타인 → 오르비스 배',kind:'ship',seconds:260,oneWay:true},
@@ -16,8 +16,9 @@ export const TRAVEL_ROUTES = [
   {a:200080200,b:200082100,label:'마법석 활성화 주문서',kind:'scroll',seconds:0,requires:'towerScroll'},
   {a:222020200,b:222020100,label:'헬리오스탑 엘리베이터',kind:'elevator',seconds:null},
   // 사용자 확인 규칙(2026-12-15 [진술]): NLC 택시는 공짜·즉시·무제한 왕복, 커닝시티 ↔ 뉴리프시티 지하철은 매 10분 출발·1분 이동·5,000메소.
-  {a:600000000,b:682000000,label:'NLC 택시',kind:'taxi',seconds:0},
-  {a:103000000,b:600000000,label:'커닝시티 ↔ 뉴리프시티 지하철',kind:'subway',seconds:60,interval:10},
+  // npc: 출발 맵마다 말을 걸어 타는 NPC(맵 NPC 자리로 위치를 보여 준다). 지하철은 마을이 아니라 개찰구가 있는 역끼리 잇는다.
+  {a:600000000,b:682000000,label:'NLC 택시',kind:'taxi',seconds:0,npc:{600000000:{id:9201056,name:'NLC 택시'},682000000:{id:9201056,name:'NLC 택시'}}},
+  {a:103000100,b:600010001,label:'커닝시티 ↔ 뉴리프시티 지하철',kind:'subway',seconds:60,interval:10,npc:{103000100:{id:1052007,name:'개찰구'},600010001:{id:9201068,name:'NLC 개찰구'}}},
 ];
 function travelFare(route,from,to){
   if(route.kind==='seed')return 30000;

@@ -46,12 +46,15 @@ assert.equal(seedPortalLocation(200000000,240010100,[seedPoint]),null);
 assert.equal(seedPortalLocation(240010100,101010000,[{n:'elli00',to:101010000,x:938,y:267}]).n,'elli00');
 // NLC 택시(공짜·즉시)와 커닝시티 ↔ 뉴리프시티 지하철(10분마다·1분)
 {
-  const g=[{source_id:103000000,name:'커닝시티',portals:[]},{source_id:600000000,name:'뉴리프시티',portals:[]},{source_id:682000000,name:'헌티드 하우스',portals:[]}];
+  // 지하철은 커닝 지하철매표소(103000100) ↔ NLC역(600010001), 역과 마을은 포탈로 잇는다(운영 자료와 같은 포탈 이름).
+  const g=[{source_id:103000000,name:'커닝시티',portals:[{n:'portal12',to:103000100}]},{source_id:103000100,name:'지하철매표소',portals:[{n:'portal1',to:103000000}]},
+    {source_id:600010001,name:'NLC역',portals:[{n:'portal1',to:600000000}]},{source_id:600000000,name:'뉴리프시티',portals:[{n:'portal2',to:600010001}]},{source_id:682000000,name:'헌티드 하우스',portals:[]}];
   const taxi=travelPathOptions(g,600000000,682000000)[0];
   assert.equal(taxi.steps[0].portal.travel.kind,'taxi');assert.equal(taxi.fee,0n);assert.equal(taxi.feeUnknown,0);assert.equal(taxi.seconds,0);
   assert.equal(travelPathOptions(g,682000000,600000000)[0].steps[0].portal.travel.kind,'taxi','택시는 왕복');
   const sub=travelPathOptions(g,103000000,682000000)[0];
-  assert.deepEqual(sub.steps.map(s=>s.portal.travel.kind),['subway','taxi']);assert.equal(sub.seconds,60);assert.equal(sub.fee,5000n);assert.equal(sub.feeUnknown,0,'지하철 5,000메소');
-  assert.equal(travelPathOptions(g,600000000,103000000)[0].steps[0].portal.travel.seconds,60,'지하철은 왕복');
-  assert.equal(travelScheduleLabel(sub.steps[0].portal.travel),'매시 00·10·20·30·40·50분 출발');
+  assert.deepEqual(sub.steps.map(s=>s.portal.travel?.kind??'walk'),['walk','subway','walk','taxi']);assert.equal(sub.seconds,60);assert.equal(sub.fee,5000n);assert.equal(sub.feeUnknown,0,'지하철 5,000메소');
+  assert.equal(travelPathOptions(g,600000000,103000000)[0].steps[1].portal.travel.seconds,60,'지하철은 왕복');
+  assert.equal(sub.steps[1].portal.travel.npc['103000100'].name,'개찰구');assert.equal(travelPathOptions(g,600000000,103000000)[0].steps[1].portal.travel.npc['600010001'].name,'NLC 개찰구');
+  assert.equal(travelScheduleLabel(sub.steps[1].portal.travel),'매시 00·10·20·30·40·50분 출발');
 }
