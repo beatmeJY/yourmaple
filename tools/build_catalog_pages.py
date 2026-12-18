@@ -442,6 +442,9 @@ def main():
     if not monsters or not items:
         raise SystemExit("공개 도감에 몬스터나 아이템이 없습니다. 배포를 멈춥니다.")
     monster_count, item_count, map_count, total_bytes = build(out, monsters, drops, items, maps, map_links)
+    from build_quest_pages import load_public, build as build_quests
+    quests, npcs = (data.get("quests", []), data.get("npcs", [])) if "--fixture" in sys.argv else load_public()
+    build_quests(out, quests, npcs)
     # 블로그용 측정값: 읽은 양·만든 페이지 수·용량·걸린 시간
     print(f"몬스터 페이지 {monster_count}개 · 아이템 페이지 {item_count}개 · 맵 페이지 {map_count}개 · 드랍 {len(drops)} · "
           f"{total_bytes / 1024 / 1024:.2f}MB · 읽기 {fetched - started:.1f}초 · 만들기 {time.time() - fetched:.1f}초")

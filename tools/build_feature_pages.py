@@ -224,7 +224,24 @@ PAGES = [
   },
 ]
 
-NAV = [("dojo", "무릉도장"), ("maker", "메이커"), ("chaos-scroll", "혼돈의 주문서"), ("level-up", "레벨업"), ("monster-park", "몬스터파크"), ("monsters", "몬스터 도감"), ("items", "아이템 도감"), ("transport", "배 시간표·헬리오스탑")]
+# 로그인 없이 사용하는 공개 기능은 검색 가능한 소개를 제공한다.
+for slug, label, desc in [
+    ("events", "이벤트 보관함", "기간 이벤트의 계산기와 지난 이벤트 기능을 찾아보세요."),
+    ("quests", "퀘스트 정보", "레벨·직업별 퀘스트 조건과 NPC, 보상을 찾아보세요."),
+    ("npcs", "NPC 정보", "NPC 이름으로 검색하고 관련 퀘스트와 위치를 확인하세요."),
+    ("maps", "맵 정보·길찾기", "맵·포탈·몬스터를 검색하고 출발지와 도착지 사이의 경로를 비교하세요."),
+    ("potions", "물약 효율 계산기", "고정 회복·퍼센트 회복 물약의 비용과 알케미스트 적용 효율을 비교하세요."),
+    ("meso-point", "메포 비율 계산기", "월드코인과 메이플포인트 교환 비율을 입력해 메소 환산 금액을 비교하세요."),
+    ("maker-craft", "리버스 제작 계산기", "시간 조각·상급 보석 시세로 리버스 무기 제작 비용과 공격력별 적정가를 계산하세요."),
+    ("maker-enchant", "장비 옵션 부여 계산기", "보석과 크리스탈을 선택해 장비 옵션 부여에 드는 비용을 계산하세요."),
+]:
+    PAGES.append(dict(slug=slug, app=f"/{slug}/", eyebrow="MAPLELAND · 공개 도구",
+        title=f"메랜·메이플랜드 {label} | Your Maple", h1=label,
+        desc=f"메랜(메이플랜드) {label}. {desc}", lead=desc, art=[],
+        cards=[(label, desc)], rules_title="이용 안내", rules=["공개 정보와 계산 결과는 로그인 없이 확인할 수 있어요. 개인 기록 저장에는 로그인이 필요해요."],
+        steps=["이름을 검색하거나 계산에 필요한 값을 입력하세요.", "결과의 상세 정보를 확인하세요."], faq=[]))
+
+NAV = [("dojo", "무릉도장"), ("maker", "메이커"), ("chaos-scroll", "혼돈의 주문서"), ("level-up", "레벨업"), ("monster-park", "몬스터파크"), ("monsters", "몬스터 도감"), ("items", "아이템 도감"), ("transport", "배 시간표·헬리오스탑"), ("quests", "퀘스트 정보"), ("maps", "맵 정보"), ("npcs", "NPC 정보"), ("potions", "물약 효율"), ("meso-point", "메포 비율")]
 
 
 # 검색어 보강(2026-11-16 사용자 요청): 메랜·옛메·메이플·메이플스토리·유얼메이플·YM 으로도 찾게 한다.
@@ -331,6 +348,12 @@ for p in PAGES:
     out.write_text(page(p), encoding="utf-8")
     print("wrote", out.relative_to(root))
 
+# 소개 페이지와 사이트맵이 따로 누락되지 않게 함께 갱신한다.
+sitemap = root / "sitemap.xml"
+if sitemap.exists():
+    xml = sitemap.read_text(encoding="utf-8")
+    extra = "".join(f"\n  <url><loc>{SITE}/{p['slug']}/</loc></url>" for p in PAGES if f"<loc>{SITE}/{p['slug']}/</loc>" not in xml)
+    sitemap.write_text(xml.replace("</urlset>", extra + "\n</urlset>"), encoding="utf-8")
 
 # 각 경로에서 공통 앱을 직접 열 수 있게 GitHub Pages용 index.html을 생성한다.
 shell = (root / "index.html").read_text(encoding="utf-8")

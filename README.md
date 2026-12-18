@@ -36,3 +36,9 @@ node tools/run-checks.mjs
 ```
 
 배포 전 GitHub Actions가 계산 로직과 데이터베이스 동작을 검사합니다.
+
+## 검색 색인 확인
+
+공개 도감 상세는 배포 시 정적 HTML과 사이트맵으로 생성합니다. 공개 주소는 HTTP 200과 자기 주소의 canonical을 제공하며, 개인 기록·관리자·개발 중 화면은 색인에서 제외합니다.
+
+Search Console에서 `https://yourmaple.kr/sitemap.xml`을 제출하고, 수정 후에는 대표 상세 주소의 **실제 URL 테스트 → 색인 생성 요청**으로 확인합니다. 사이트맵 제출이나 HTTP 200은 색인·검색 순위를 보장하지 않습니다.
