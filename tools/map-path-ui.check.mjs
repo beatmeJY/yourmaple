@@ -12,7 +12,11 @@ try{
  {id:'p1',source_id:100,name:'출발마을',street_name:'빅토리아',portals:[{to:200,n:'east',x:100,y:100},{to:300,n:'quest',c:true,x:300,y:100}]},
  {id:'p2',source_id:200,name:'중간숲',street_name:'빅토리아',portals:[{to:300,n:'hidden',h:true,x:250,y:100}]},
  {id:'p3',source_id:300,name:'목적마을',street_name:'빅토리아',portals:[]},
- {id:'p4',source_id:400,name:'고립섬',street_name:'섬',portals:[]}, ...Array.from({length:1001},(_,i)=>({id:`f${i}`,source_id:1000+i,name:`추가맵${i}`,street_name:'페이지검증',portals:[]})), ...[[101000000,'빅토리아로드 : 엘리니아'],[200000000,'오르비스'],[130000000,'에레브'],[250000000,'무릉'],[251000000,'백초마을'],[230000000,'아쿠아리움'],[101010000,'씨앗입구'],[240010100,'씨앗출구']].map(([source_id,name])=>({id:`t${source_id}`,source_id,name,street_name:'교통검증',portals:[]}))];for(const m of db.catalog_maps.filter(m=>[100,200,300].includes(m.source_id)))m.render={v:'gms/92',ox:0,oy:0,w:400,h:200};localStorage.setItem('ym-mock-db',JSON.stringify(db));});
+ {id:'p4',source_id:400,name:'고립섬',street_name:'섬',portals:[]},
+ {id:'crossroads3',source_id:610010202,name:'갈림길3',street_name:'크림슨우드',portals:[{to:501,n:'B3_1'},{to:502,n:'B3_4'}]},
+ {id:'crossroads-upper',source_id:501,name:'상층종점',street_name:'크림슨우드',portals:[]},
+ {id:'crossroads-lower',source_id:502,name:'하층종점',street_name:'크림슨우드',portals:[]},
+ ...Array.from({length:1001},(_,i)=>({id:`f${i}`,source_id:1000+i,name:`추가맵${i}`,street_name:'페이지검증',portals:[]})), ...[[101000000,'빅토리아로드 : 엘리니아'],[200000000,'오르비스'],[130000000,'에레브'],[250000000,'무릉'],[251000000,'백초마을'],[230000000,'아쿠아리움'],[101010000,'씨앗입구'],[240010100,'씨앗출구']].map(([source_id,name])=>({id:`t${source_id}`,source_id,name,street_name:'교통검증',portals:[]}))];for(const m of db.catalog_maps.filter(m=>[100,200,300].includes(m.source_id)))m.render={v:'gms/92',ox:0,oy:0,w:400,h:200};localStorage.setItem('ym-mock-db',JSON.stringify(db));});
  await page.reload();await page.locator('[data-path-input=from]').fill('추가맵');await page.locator('[data-path-matches=from] button').nth(1).click();assert.equal(await page.locator('[data-path-matches=from] button').count(),0);assert.ok(!(await page.locator('[data-path-input=from]').inputValue()).includes(' · 1001'));await page.locator('[data-path-input=from]').fill('추가맵');await page.locator('[data-map-refresh]').click();assert.equal(await page.locator('[data-path-matches=from] button').count(),0);
  await page.evaluate(()=>{const db=JSON.parse(localStorage.getItem('ym-mock-db'));db.catalog_maps.push(...Array.from({length:30},(_,i)=>({id:`search-${i}`,source_id:900100000+i,name:`엘리니아 앞 숲 ${i}`,street_name:'검색 검증',portals:[]})));db.catalog_map_monsters??=[];for(let i=0;i<30;i++)db.catalog_map_monsters.push({map_id:`search-${i}`,monster_id:db.catalog_monsters[0].id});localStorage.setItem('ym-mock-db',JSON.stringify(db));});
  await page.reload();await page.locator('[data-map-search]').fill('엘리니아');await page.waitForFunction(()=>document.querySelector('.map-card h2')?.textContent==='빅토리아로드 : 엘리니아');
@@ -37,6 +41,18 @@ try{
   await page.locator('[data-path-input="to"]').fill('없는이름');await page.locator('.map-path-submit').click();await page.locator('.map-path-submit').click();assert.ok((await page.locator('[data-path-route]').innerText()).includes('선택해 주세요'));
   await pick('from','출발마을');await pick('to','목적마을');await page.locator('.map-path-submit').click();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);if(width===1280){const boxes=await Promise.all(['[data-map-search]','[data-path-input=from]','[data-path-input=to]','.map-path-submit','[data-map-refresh]'].map(sel=>page.locator(sel).evaluate(el=>({y:el.getBoundingClientRect().y,h:el.getBoundingClientRect().height}))));for(const b of boxes){assert.equal(b.h,48);assert.ok(Math.abs(b.y-boxes[0].y)<1,'입력창/버튼 높이와 기준선 일치');}}
+  await pick('from','갈림길3');await pick('to','상층종점');
+  assert.equal(await page.locator('[data-path-start-zone]').isVisible(),true);
+  assert.equal(await page.locator('[data-path-start-zone]').inputValue(),'1');
+  await page.locator('.map-path-submit').click();
+  assert.ok((await page.locator('[data-path-route]').innerText()).includes('경로를 찾지 못'));
+  await page.locator('[data-path-start-zone]').selectOption('0');await page.locator('.map-path-submit').click();
+  assert.equal(await page.locator('[data-route-map-count]').first().innerText(),'2');
+  await pick('to','하층종점');await page.locator('.map-path-submit').click();
+  assert.equal(await page.locator('[data-route-map-count]').first().innerText(),'2');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  await pick('from','출발마을');await pick('to','목적마을');
+  assert.equal(await page.locator('[data-path-start-zone]').isVisible(),false);
   await page.locator('.map-path-settings > summary').click();await page.locator('.map-search-toolbar').screenshot({path:`/tmp/ym-map-path-inline-${width}.png`});
  }
  await pick('from','엘리니아');await page.locator('.map-path-settings > summary').click();await pick('to','오르비스');await page.locator('.map-path-submit').click();

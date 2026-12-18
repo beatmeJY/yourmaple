@@ -39,3 +39,29 @@ console.log('맵 길찾기: 최단 이동·단방향·순환·조건/히든·도
   assert.equal(shortestMapPath(g,F,610010004).length,1,'잊힌 길에서 출발하면 어느 층이든 시작');
   assert.equal(shortestMapPath(g,610010103,F).length,1,'잊힌 길이 도착지면 어느 층이든 도착');
 }
+
+// 갈림길 1·2·3: 위에서 아래로 떨어질 수 있지만 아래에서 위로 오를 수 없다.
+for (const [mapId, upper, lower, originalUpper, originalLower] of [
+  [610010200, 'B1_1', 'B1_4', 'B1_1', 'B1_4'],
+  [610010201, 'portal1', 'portal6', 'B2_2', 'B2_4'],
+  [610010202, 'B3_1', 'B3_4', 'B3_1', 'B3_4'],
+]) {
+  const graph = [
+    {source_id: 1, portals: [{n: 'enterUpper', to: mapId, tp: originalUpper}]},
+    {source_id: 2, portals: [{n: 'enterLower', to: mapId, tp: originalLower}]},
+    {source_id: 3, portals: [{n: 'enterUnknown', to: mapId, tp: ''}]},
+    {source_id: mapId, portals: [{n: upper, to: 4}, {n: lower, to: 5}]},
+    {source_id: 4, portals: []},
+    {source_id: 5, portals: []},
+  ];
+  assert.equal(shortestMapPath(graph, 1, 4).length, 2, '위층 → 위층');
+  assert.equal(shortestMapPath(graph, 1, 5).length, 2, '위층 → 아래층');
+  assert.equal(shortestMapPath(graph, 2, 5).length, 2, '아래층 → 아래층');
+  assert.equal(shortestMapPath(graph, 2, 4), null, '아래층 → 위층 불가');
+  assert.equal(shortestMapPath(graph, 3, 4), null, '도착 층 미확인 → 위층 경로 제외');
+  assert.equal(shortestMapPath(graph, 3, 5).length, 2, '도착 층 미확인 → 공통 접근 가능한 아래층');
+  assert.equal(shortestMapPath(graph, mapId, 4), null, '출발 층 미확인 시 아래층 기준');
+  assert.equal(shortestMapPath(graph, mapId, 4, {startZone: 0}).length, 1, '위층 출발 선택');
+  assert.equal(shortestMapPath(graph, mapId, 5, {startZone: 0}).length, 1, '위층 출발 후 아래층으로 이동');
+  assert.equal(shortestMapPath(graph, mapId, 4, {startZone: 1}), null, '아래층 출발 선택');
+}

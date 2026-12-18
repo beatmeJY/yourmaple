@@ -1,5 +1,5 @@
 import { normalizeMapSearch, isExactMapMatch, compareExactMaps } from "./map-search.js";
-import { playerPortals } from "./map-portals.js";
+import { playerPortals, hasDirectionalFloors } from "./map-portals.js";
 import { mapRegionIcon } from "./map-region-icon.js";
 import { mountRouteGuide } from "./map-route-view.js";
 import { getSupabase } from "./supabase-client.js";
@@ -36,7 +36,7 @@ const normalize = normalizeMapSearch;
 export async function mountMapPathfinder(body, output, from = null) {
   let maps = [];
   const selected = { from: null, to: null };
-  body.innerHTML = `<form class="map-path-form"><div class="map-path-pickers">${["from", "to"].map((key, i) => `<div class="map-path-picker"><label for="map-path-${key}">${i ? "도착지" : "출발지"}<span class="map-path-selected-icon" data-path-selected-icon="${key}"></span></label><input id="map-path-${key}" data-path-input="${key}" placeholder="맵 이름·지역 검색" autocomplete="off" maxlength="100" aria-controls="map-path-results-${key}"/><div class="map-path-matches" id="map-path-results-${key}" data-path-matches="${key}"></div></div>${i ? "" : `<button class="mo-ghost map-path-swap" type="button" data-path-swap aria-label="출발지와 목적지 교환">⇄</button>`}`).join("")}<button type="submit" class="catalog-pill-button map-path-submit">길찾기 →</button></div><details class="map-path-settings"><summary>이동 옵션</summary><div class="map-path-options"><label>경로 기준<select data-path-mode><option value="travel">배·학 시간 우선 (보행·대기 제외)</option><option value="hops">이동 횟수 우선</option></select></label><fieldset><legend>보유한 준비물</legend><label><input type="checkbox" data-path-seed/> 마법의 씨앗</label><label><input type="checkbox" data-path-tower-scroll/> 마법석 활성화 주문서</label><label><input type="checkbox" data-path-victoria-scroll/> 빅토리아 마을 귀환 주문서 (에레브에서)</label></fieldset></div><label class="map-path-condition"><input type="checkbox" data-path-paid checked/> 씨앗·주문서 구매 경로도 비교</label><label class="map-path-condition"><input type="checkbox" data-path-conditional/> 진행 조건 포탈 포함</label></details></form>`;
+  body.innerHTML = `<form class="map-path-form"><div class="map-path-pickers">${["from", "to"].map((key, i) => `<div class="map-path-picker"><label for="map-path-${key}">${i ? "도착지" : "출발지"}<span class="map-path-selected-icon" data-path-selected-icon="${key}"></span></label><input id="map-path-${key}" data-path-input="${key}" placeholder="맵 이름·지역 검색" autocomplete="off" maxlength="100" aria-controls="map-path-results-${key}"/><div class="map-path-matches" id="map-path-results-${key}" data-path-matches="${key}"></div></div>${i ? "" : `<button class="mo-ghost map-path-swap" type="button" data-path-swap aria-label="출발지와 목적지 교환">⇄</button>`}`).join("")}<button type="submit" class="catalog-pill-button map-path-submit">길찾기 →</button></div><div data-path-floor hidden><label class="field">갈림길 출발 층<select data-path-start-zone><option value="1">아래층 (층을 모를 때)</option><option value="0">위층</option></select></label></div><details class="map-path-settings"><summary>이동 옵션</summary><div class="map-path-options"><label>경로 기준<select data-path-mode><option value="travel">배·학 시간 우선 (보행·대기 제외)</option><option value="hops">이동 횟수 우선</option></select></label><fieldset><legend>보유한 준비물</legend><label><input type="checkbox" data-path-seed/> 마법의 씨앗</label><label><input type="checkbox" data-path-tower-scroll/> 마법석 활성화 주문서</label><label><input type="checkbox" data-path-victoria-scroll/> 빅토리아 마을 귀환 주문서 (에레브에서)</label></fieldset></div><label class="map-path-condition"><input type="checkbox" data-path-paid checked/> 씨앗·주문서 구매 경로도 비교</label><label class="map-path-condition"><input type="checkbox" data-path-conditional/> 진행 조건 포탈 포함</label></details></form>`;
   output.hidden = true;
   body.querySelectorAll('input,select,button').forEach(el => el.disabled = true);
   body.setAttribute('aria-busy','true');
@@ -63,6 +63,10 @@ export async function mountMapPathfinder(body, output, from = null) {
   function setSelected(key, map) {
     closeMatches();
     selected[key] = map;
+    if (key === "from") {
+      body.querySelector("[data-path-floor]").hidden = !map || !hasDirectionalFloors(map.source_id);
+      body.querySelector("[data-path-start-zone]").value = "1";
+    }
     const input = body.querySelector(`[data-path-input="${key}"]`);
     body.querySelector(`[data-path-selected-icon="${key}"]`).innerHTML = map ? mapRegionIcon(map.street_name, map.source_id) : "";
     input.value = map ? label(map) : ""; input.classList.toggle("is-chosen", !!map);
@@ -99,6 +103,7 @@ export async function mountMapPathfinder(body, output, from = null) {
     input.addEventListener("input", () => {
       body.querySelector(`[data-path-selected-icon="${key}"]`).replaceChildren();
       selected[key] = null; input.classList.remove("is-chosen"); clearResult();
+      if (key === "from") body.querySelector("[data-path-floor]").hidden = true;
       const q = normalize(input.value);
       if (!q) { matches.replaceChildren();input.closest(".map-path-picker").classList.remove("is-open"); return; }
       input.closest(".map-path-picker").classList.add("is-open");
@@ -116,7 +121,7 @@ export async function mountMapPathfinder(body, output, from = null) {
     output.hidden=false;
     for (const key of ["from", "to"]) if (!selected[key]) { output.textContent = `${key === "from" ? "출발지" : "도착지"} 검색 결과에서 맵을 선택해 주세요.`; body.querySelector(`[data-path-input="${key}"]`).focus(); return; }
     const mode=body.querySelector('[data-path-mode]').value;
-    const routes = travelPathOptions(maps,selected.from.source_id,selected.to.source_id,{seed:body.querySelector('[data-path-seed]').checked,towerScroll:body.querySelector('[data-path-tower-scroll]').checked,victoriaScroll:body.querySelector('[data-path-victoria-scroll]').checked,includePaid:body.querySelector('[data-path-paid]').checked,mode,includeConditional:body.querySelector('[data-path-conditional]').checked});
+    const routes = travelPathOptions(maps,selected.from.source_id,selected.to.source_id,{seed:body.querySelector('[data-path-seed]').checked,towerScroll:body.querySelector('[data-path-tower-scroll]').checked,victoriaScroll:body.querySelector('[data-path-victoria-scroll]').checked,includePaid:body.querySelector('[data-path-paid]').checked,mode,startZone:Number(body.querySelector("[data-path-start-zone]").value),includeConditional:body.querySelector('[data-path-conditional]').checked});
     if(browse)browse.hidden=true;
     const back=`<button type="button" class="mo-ghost" data-path-back>← 맵 목록 보기</button>`;
     const finish=()=>{output.querySelector('[data-path-back]').onclick=clearResult;};
