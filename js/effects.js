@@ -60,6 +60,8 @@ const SOUNDS = {
   gem: [[1568, 0, 0.16, "sine", 0.07], [2093, 0.05, 0.18, "sine", 0.06], [2637, 0.1, 0.22, "sine", 0.055], [3136, 0.16, 0.32, "sine", 0.045], [4186, 0.22, 0.45, "sine", 0.035], [2637, 0.3, 0.5, "triangle", 0.02]],
   // 차원의 균열 조각 받기: 마법 구슬 "띠링~"(2026-10-21 사용자 선택, 후보 2번 원래 길이 약 0.9초 — 길게 한 버전은 별로라 되돌림).
   // 두 음이 올라가며 위에 작은 반짝임.
+  // 숙제 알림: 맑은 종소리 두 번(2026-12-18).
+  alarm: [[1175, 0, 0.42, "sine", 0.13], [2350, 0, 0.3, "sine", 0.035], [1568, 0.36, 0.55, "sine", 0.12], [3136, 0.36, 0.4, "sine", 0.03], [1175, 0.95, 0.42, "sine", 0.11], [1568, 1.3, 0.7, "sine", 0.1]],
   orb: [[988, 0, 0.5, "sine", 0.07], [1480, 0.09, 0.8, "sine", 0.075], [2960, 0.09, 0.3, "sine", 0.015], [4440, 0.15, 0.25, "sine", 0.012], [5920, 0.2, 0.2, "sine", 0.008]],
 };
 
@@ -89,9 +91,10 @@ function audioContext() {
 }
 
 // delay(초)만큼 늦게 시작한다(게임 소리 위에 겹쳐 강조할 때).
-export function sfx(name, delay = 0) {
+// force: 효과음을 꺼 두어도 낸다(사용자가 따로 켠 숙제 알림 소리).
+export function sfx(name, delay = 0, { force = false } = {}) {
   const notes = SOUNDS[name];
-  if (!notes || !isSoundOn()) return;
+  if (!notes || (!force && !isSoundOn())) return;
   try {
     const context = audioContext();
     const start = context.currentTime + delay;

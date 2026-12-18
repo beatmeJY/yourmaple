@@ -12,6 +12,7 @@ import { MONSTER_PARK, parkRun, percentOf } from "../monster-park-calc.js";
 import { loadParkSettings } from "../monster-park-settings.js";
 import { loadMainCharacter, paintProfileButton } from "../profile.js";
 import { getSupabase } from "../supabase-client.js";
+import { ALARM_LEADS, alarmLines, alarmWanted, characterAlarmOn, dueAlarms, newAlarmWatch, readAlarm, taskAlarmOn, toggleCharacterAlarm, toggleTaskAlarm, writeAlarm } from "../homework-alarm.js";
 import { notify } from "../toast.js";
 
 // 숙제 체크리스트: 위는 초기화 시계 3개, 아래는 숙제마다 카드 하나(그 숙제를 할 수 있는 캐릭터만).
@@ -136,6 +137,7 @@ export async function render(root) {
           <span>오늘·곧</span>
         </label>
         <span class="hw-total" data-total></span>
+        <button type="button" class="hw-alarm-open" data-alarm-open aria-haspopup="dialog"></button>
         <button type="button" class="hw-add-open" data-add-open>+ 숙제 추가</button>
       </div>
       <aside class="hw-event-note ym-glass" data-seasonal-note hidden><span class="ym-chip">CHRISTMAS · 2027.01.07 00:00 KST 종료</span><p>완료 체크부터 타이머를 셉니다. 소다는 한국 시간 자정에 다시 열려요. 게임의 소다 초기화 시각과 견장·주문서의 수락/완료 기준은 아직 확인 중입니다.</p></aside>
@@ -166,6 +168,7 @@ export async function render(root) {
           </div>
         </form>
       </dialog>
+      <dialog class="hw-alarm-dialog" data-alarm-dialog aria-labelledby="hw-alarm-title"><div class="hw-alarm-box" data-alarm-box></div></dialog>
     </div>
   `;
   if (showGuestPreview(root, "로그인하고 숙제 기록하기")) return;
@@ -207,6 +210,9 @@ export async function render(root) {
   const undoSlots = new Map();
   const parkUndo = new Map(); // 몬파 체크로 더한 경험치 되돌리기: "캐릭터:칸" → { before, after }
   let undoEpoch = 0;
+  let alarm = readAlarm(); // 숙제 알림 설정(이 기기)
+  const alarmWatch = newAlarmWatch();
+  const alarmDialog = root.querySelector("[data-alarm-dialog]");
 
   // ── 데이터 ────────────────────────────────────────────────
 
@@ -646,6 +652,176 @@ export async function render(root) {
       if (node.textContent !== text) node.textContent = text;
     }
     if (expired) paintCards();
+  }
+
+  // ── 숙제 알림(2026-12-18 사용자 요청) ─────────────────────
+  // 이 화면을 켜 둔 동안 끝낸 칸이 다시 열리면 고른 방법으로 알린다. 숙제(카드)별·캐릭터별로 끌 수 있다.
+
+  const ALARM_METHODS = [
+    ["system", "브라우저 알림", "다른 창을 보고 있어도 화면 구석에 떠요"],
+    ["sound", "소리", "효과음을 꺼 두어도 울려요"],
+    ["toast", "화면 안내", "이 화면 아래에 안내가 떠요"],
+  ];
+  const BELL = `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.6a4.6 4.6 0 0 0-4.6 4.6v2.6c0 .9-.35 1.8-1 2.45L3.6 13.1h12.8l-.8-.85a3.5 3.5 0 0 1-1-2.45V7.2A4.6 4.6 0 0 0 10 2.6Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 15.4a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+
+  function notificationState() {
+    if (typeof window.Notification !== "function") return "unsupported";
+    return Notification.permission; // granted · denied · default
+  }
+
+  function alarmTasks() {
+    return visibleTasks()
+      .filter((task) => !(task.needsTable && !ready))
+      .map((task) => ({ task, people: orderedCharacters().filter((character) => isEligible(task, character)) }))
+      .filter((item) => item.people.length);
+  }
+
+  function paintAlarmButton() {
+    const button = root.querySelector("[data-alarm-open]");
+    if (!button) return;
+    const live = alarm.on && (alarm.system || alarm.sound || alarm.toast);
+    button.classList.toggle("is-on", live);
+    button.innerHTML = `${BELL}<span>${live ? "알림 켜짐" : "알림"}</span>${live ? `<i class="hw-alarm-dot" aria-hidden="true"></i>` : ""}`;
+    button.setAttribute("aria-label", live ? "숙제 알림 켜짐 · 알림 설정 열기" : "숙제 알림 설정 열기");
+  }
+
+  function permissionNote() {
+    const state = notificationState();
+    if (state === "unsupported") return `<small class="hw-alarm-perm is-bad">이 브라우저는 브라우저 알림을 지원하지 않아요(아이폰은 홈 화면에 추가한 뒤에만). 소리·화면 안내는 쓸 수 있어요.</small>`;
+    if (state === "denied") return `<small class="hw-alarm-perm is-bad">브라우저에서 이 사이트 알림을 막아 두었어요. 주소창 왼쪽 자물쇠 → 알림 → 허용으로 바꿔 주세요.</small>`;
+    if (state === "default") return `<small class="hw-alarm-perm">브라우저 알림을 쓰면 켤 때 허용할지 물어봐요.</small>`;
+    return `<small class="hw-alarm-perm is-ok">브라우저 알림 허용됨</small>`;
+  }
+
+  function alarmBody() {
+    const methodsOff = !(alarm.system || alarm.sound || alarm.toast);
+    const rows = alarmTasks().map(({ task, people }, index) => {
+      const taskOn = taskAlarmOn(alarm, task.key);
+      const icon = task.img ? `<img src="${escapeHtml(task.img)}" alt="" width="30" height="30" />` : `<span class="hw-glyph is-small" style="--hue:${task.hue}">${escapeHtml(task.glyph)}</span>`;
+      const chips = people.map((character) => {
+        const on = taskOn && characterAlarmOn(alarm, task.key, character.id);
+        return `<button type="button" class="hw-alarm-char${on ? " is-on" : ""}" data-alarm-char="${escapeHtml(task.key)}" data-character="${character.id}" aria-pressed="${on}"${taskOn ? "" : " disabled"} title="${escapeHtml(`${character.name} ${task.name} 알림 ${on ? "끄기" : "켜기"}`)}">${face(character)}<span>${escapeHtml(character.name)}</span></button>`;
+      }).join("");
+      const count = taskOn ? people.filter((character) => characterAlarmOn(alarm, task.key, character.id)).length : 0;
+      return `<div class="hw-alarm-row${taskOn ? "" : " is-off"}" style="--i:${Math.min(index, 10)}">
+        <div class="hw-alarm-task"><span class="hw-alarm-icon">${icon}</span><span><strong>${escapeHtml(task.name)}</strong><small>${escapeHtml(RESET_KINDS[task.kind]?.label ?? "")} · ${count}/${people.length}명</small></span>
+          <label class="char-switch"><input type="checkbox" data-alarm-task="${escapeHtml(task.key)}"${taskOn ? " checked" : ""} /><span class="char-switch-track" aria-hidden="true"></span><span class="sr-only">${escapeHtml(`${task.name} 알림`)}</span></label>
+        </div>
+        <div class="hw-alarm-chars">${chips}</div>
+      </div>`;
+    }).join("");
+    return `<header class="hw-alarm-head">
+        <span class="hw-alarm-bell${alarm.on ? " is-on" : ""}">${BELL}</span>
+        <span><h2 id="hw-alarm-title">숙제 알림</h2><small>이 화면을 켜 둔 동안 숙제가 다시 열리면 알려 드려요</small></span>
+        <button type="button" class="hw-alarm-x" data-alarm-close aria-label="닫기">×</button>
+      </header>
+      <label class="hw-alarm-master${alarm.on ? " is-on" : ""}">
+        <span><strong>알림 ${alarm.on ? "켜짐" : "꺼짐"}</strong><small>${alarm.on ? "고른 숙제·캐릭터만 알려요" : "켜면 아래 설정대로 알려요"}</small></span>
+        <span class="char-switch"><input type="checkbox" data-alarm-on${alarm.on ? " checked" : ""} /><span class="char-switch-track" aria-hidden="true"></span><span class="sr-only">숙제 알림 켜기</span></span>
+      </label>
+      <div class="hw-alarm-body${alarm.on ? "" : " is-dim"}">
+        <section class="hw-alarm-sec"><h3>알림 방법</h3>
+          <div class="hw-alarm-methods">${ALARM_METHODS.map(([key, label, note]) => `<button type="button" class="hw-alarm-method${alarm[key] ? " is-on" : ""}" data-alarm-method="${key}" aria-pressed="${alarm[key]}"${key === "system" && notificationState() === "unsupported" ? " disabled" : ""}><b>${alarm[key] ? "✓" : ""}</b><span><strong>${label}</strong><small>${note}</small></span></button>`).join("")}</div>
+          ${methodsOff ? `<small class="hw-alarm-perm is-bad">방법을 하나 이상 골라 주세요.</small>` : alarm.system ? permissionNote() : ""}
+        </section>
+        <section class="hw-alarm-sec"><h3>언제 알릴까요</h3>
+          <div class="hw-alarm-leads" role="radiogroup" aria-label="미리 알림">${ALARM_LEADS.map((lead) => `<button type="button" class="hw-alarm-lead${alarm.lead === lead ? " is-on" : ""}" role="radio" aria-checked="${alarm.lead === lead}" data-alarm-lead="${lead}">${lead ? `${lead}분 전` : "열릴 때"}</button>`).join("")}</div>
+        </section>
+        <section class="hw-alarm-sec"><h3>숙제·캐릭터 <small>끄고 싶은 숙제·캐릭터를 눌러 끄세요</small></h3>
+          <div class="hw-alarm-list" data-alarm-list>${rows || `<p class="hw-muted">숙제표에 캐릭터를 넣으면 여기에서 고를 수 있어요.</p>`}</div>
+        </section>
+        <p class="hw-alarm-foot">설정은 이 기기에만 저장돼요. 다른 창을 보고 있으면 브라우저가 시계를 느리게 돌려 1분쯤 늦게 울릴 수 있어요. 새로 고친 뒤에는 화면을 한 번 눌러야 소리가 나요.</p>
+      </div>
+      <footer class="hw-alarm-actions"><button type="button" class="hw-alarm-test" data-alarm-test>테스트 알림</button><button type="button" class="hw-alarm-done" data-alarm-close>다 했어요</button></footer>`;
+  }
+
+  // 다시 그려도 목록 스크롤과 누른 자리(초점)를 유지한다.
+  function paintAlarm(focus = null) {
+    paintAlarmButton();
+    if (!alarmDialog.open) return;
+    const box = alarmDialog.querySelector("[data-alarm-box]");
+    const top = box.querySelector("[data-alarm-list]")?.scrollTop ?? 0;
+    const boxTop = box.scrollTop;
+    box.innerHTML = alarmBody();
+    const list = box.querySelector("[data-alarm-list]");
+    if (list) list.scrollTop = top;
+    box.scrollTop = boxTop;
+    if (focus) box.querySelector(focus)?.focus({ preventScroll: true });
+  }
+
+  function saveAlarm(next, focus) {
+    alarm = next;
+    writeAlarm(alarm);
+    paintAlarm(focus);
+  }
+
+  async function askPermission() {
+    if (notificationState() !== "default") return;
+    try {
+      await Notification.requestPermission();
+    } catch {
+      // 묻지 못하는 브라우저면 그대로 둔다.
+    }
+    if (root.isConnected) paintAlarm();
+  }
+
+  let titleFlash = null;
+  function flashTitle() {
+    if (!document.hidden || titleFlash) return;
+    titleFlash = document.title;
+    document.title = `🔔 ${titleFlash}`;
+    document.addEventListener("visibilitychange", function restore() {
+      if (document.hidden) return;
+      if (document.title === `🔔 ${titleFlash}`) document.title = titleFlash;
+      titleFlash = null;
+      document.removeEventListener("visibilitychange", restore);
+    });
+  }
+
+  function ring(title, lines) {
+    if (alarm.sound) sfx("alarm", 0, { force: true });
+    if (alarm.toast) notify(`🔔 ${title} — ${lines.join(" / ")}`, "info");
+    if (alarm.system && notificationState() === "granted") {
+      try {
+        const note = new Notification(title, { body: lines.join("\n"), icon: "./apple-touch-icon.png", lang: "ko" });
+        note.onclick = () => {
+          window.focus();
+          note.close();
+        };
+      } catch {
+        // 일부 모바일 브라우저는 화면에서 바로 알림을 만들 수 없다. 소리·화면 안내로 대신한다.
+      }
+    }
+    flashTitle();
+  }
+
+  function scanAlarms() {
+    if (!alarm.on) {
+      // 다시 켜면 그때 열려 있는 칸부터 새로 센다(켜는 순간 한꺼번에 울리지 않게).
+      alarmWatch.watched.clear();
+      alarmWatch.seeded = false;
+      return;
+    }
+    const now = Date.now();
+    const cells = [];
+    const info = new Map();
+    for (const { task, people } of alarmTasks()) {
+      for (const character of people) {
+        if (!alarmWanted(alarm, task.key, character.id)) continue;
+        for (const unit of unitsOf(task)) {
+          const key = `${character.id}:${unit.key}`;
+          const state = stateOf(unit, character, now);
+          cells.push({ key, done: state.done, next: state.next });
+          info.set(key, { task: unit.name, character: character.name });
+        }
+      }
+    }
+    const due = dueAlarms(cells, alarmWatch, now, alarm.lead * 60_000);
+    if (!due.length) return;
+    const early = due.filter((item) => item.early).map((item) => info.get(item.key));
+    const open = due.filter((item) => !item.early).map((item) => info.get(item.key));
+    if (open.length) ring("숙제를 다시 할 수 있어요", alarmLines(open));
+    if (early.length) ring(`${alarm.lead}분 뒤 다시 할 수 있어요`, alarmLines(early));
   }
 
   // ── 불러오기 ──────────────────────────────────────────────
@@ -1150,6 +1326,45 @@ export async function render(root) {
   }, { passive: false });
 
   root.addEventListener("click", async (event) => {
+    if (event.target.closest("[data-alarm-open]")) {
+      sfx("tick");
+      alarmDialog.showModal();
+      paintAlarm("[data-alarm-on]");
+      return;
+    }
+    if (event.target === alarmDialog || event.target.closest("[data-alarm-close]")) {
+      alarmDialog.close();
+      return;
+    }
+    const method = event.target.closest("[data-alarm-method]");
+    if (method) {
+      const key = method.dataset.alarmMethod;
+      sfx(alarm[key] ? "uncheck" : "check");
+      saveAlarm({ ...alarm, [key]: !alarm[key] }, `[data-alarm-method="${key}"]`);
+      if (key === "system" && alarm.system && alarm.on) await askPermission();
+      return;
+    }
+    const lead = event.target.closest("[data-alarm-lead]");
+    if (lead) {
+      sfx("tick");
+      saveAlarm({ ...alarm, lead: Number(lead.dataset.alarmLead) }, `[data-alarm-lead="${lead.dataset.alarmLead}"]`);
+      return;
+    }
+    const alarmChar = event.target.closest("[data-alarm-char]");
+    if (alarmChar) {
+      const on = alarmChar.getAttribute("aria-pressed") !== "true";
+      sfx(on ? "check" : "uncheck");
+      const focus = `[data-alarm-char="${CSS.escape(alarmChar.dataset.alarmChar)}"][data-character="${alarmChar.dataset.character}"]`;
+      saveAlarm(toggleCharacterAlarm(alarm, alarmChar.dataset.alarmChar, alarmChar.dataset.character, on), focus);
+      return;
+    }
+    if (event.target.closest("[data-alarm-test]")) {
+      if (alarm.system && alarm.on) await askPermission();
+      const sample = alarmTasks()[0];
+      ring("테스트 알림 · 숙제를 다시 할 수 있어요", [sample ? `${unitsOf(sample.task)[0].name} · ${sample.people[0].name}` : "숙제 이름 · 캐릭터 이름"]);
+      if (!(alarm.system || alarm.sound || alarm.toast)) notify("알림 방법을 하나 이상 골라 주세요.", "error");
+      return;
+    }
     const sortButton = event.target.closest("[data-sort-mode]");
     if (sortButton) {
       sortModes = { ...sortModes, [sortButton.dataset.sortMode]: sortButton.dataset.mode };
@@ -1281,6 +1496,20 @@ export async function render(root) {
   });
 
   root.addEventListener("change", async (event) => {
+    if (event.target.matches("[data-alarm-on]")) {
+      const on = event.target.checked;
+      sfx(on ? "check" : "uncheck");
+      saveAlarm({ ...alarm, on }, "[data-alarm-on]");
+      // 켜는 순간(사용자 동작)에 알림 허락을 묻고, 소리 장치도 깨워 둔다(새로 고친 뒤 첫 소리가 막히지 않게).
+      if (on && alarm.system) await askPermission();
+      return;
+    }
+    const alarmTask = event.target.closest("[data-alarm-task]");
+    if (alarmTask) {
+      sfx(alarmTask.checked ? "check" : "uncheck");
+      saveAlarm(toggleTaskAlarm(alarm, alarmTask.dataset.alarmTask, alarmTask.checked), `[data-alarm-task="${CSS.escape(alarmTask.dataset.alarmTask)}"]`);
+      return;
+    }
     if (event.target === readyToggle || event.target === soonToggle) {
       writeFlag(event.target === readyToggle ? READY_ONLY_KEY : SOON_KEY, event.target.checked);
       sfx(event.target.checked ? "check" : "uncheck");
@@ -1368,6 +1597,7 @@ export async function render(root) {
     }
     ticks += 1;
     paintClocks();
+    scanAlarms();
     const activeCount = seasonalHomework().length;
     if (activeCount !== seasonalCount) {
       seasonalCount = activeCount;
@@ -1379,5 +1609,6 @@ export async function render(root) {
 
   buildClocks();
   paintTabs();
+  paintAlarmButton();
   await load();
 }
