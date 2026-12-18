@@ -55,7 +55,7 @@ assert.equal(seedPortalLocation(240010100,101010000,[{n:'elli00',to:101010000,x:
   const sub=travelPathOptions(g,103000000,682000000)[0];
   assert.deepEqual(sub.steps.map(s=>s.portal.travel?.kind??'walk'),['walk','subway','walk','taxi']);assert.equal(sub.seconds,60);assert.equal(sub.fee,5000n);assert.equal(sub.feeUnknown,0,'지하철 5,000메소');
   assert.equal(travelPathOptions(g,600000000,103000000)[0].steps[1].portal.travel.seconds,60,'지하철은 왕복');
-  assert.equal(sub.steps[1].portal.travel.npc['103000100'].name,'개찰구');assert.equal(travelPathOptions(g,600000000,103000000)[0].steps[1].portal.travel.npc['600010001'].name,'NLC 개찰구');
+  assert.equal(sub.steps[1].portal.travel.npc['103000100'].name,'벨');assert.equal(sub.steps[1].portal.travel.npc['103000100'].id,9201057);assert.equal(travelPathOptions(g,600000000,103000000)[0].steps[1].portal.travel.npc['600010001'].name,'NLC 개찰구');
   assert.equal(travelScheduleLabel(sub.steps[1].portal.travel),'매시 00·10·20·30·40·50분 출발');
 }
 // 빅토리아 중형택시·마을 귀환 주문서(return_map)·무릉 사원 학(2026-12-15)
