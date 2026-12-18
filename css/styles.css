@@ -19985,3 +19985,27 @@ input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled), input
 @media (prefers-reduced-motion: reduce) {
   .hw-alarm-open.is-on svg, .hw-alarm-bell.is-on svg, .hw-alarm-row, .hw-alarm-dialog[open] { animation: none; }
 }
+
+/* ── 숙제표 순서 바꾸기(2026-12-18) ─────────────────── */
+.hw-cards { position: relative; }
+.hw-grip { flex: none; width: 22px; height: 36px; margin: 0 -6px 0 -8px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: rgba(255, 255, 255, 0.28); cursor: grab; touch-action: none; transition: color 0.2s, background 0.2s; }
+.hw-grip svg { width: 10px; height: 18px; fill: currentColor; }
+.hw-card:hover .hw-grip, .hw-grip:focus-visible { color: rgba(255, 255, 255, 0.7); }
+.hw-grip:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.hw-grip:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+@media (hover: hover) and (pointer: fine) { .hw-card-head { cursor: grab; } .hw-card-head :is(button, a, input, label, [role=group]) { cursor: var(--cur-hand); } }
+@media (hover: none) { .hw-grip { width: 32px; height: 40px; margin: -4px -6px -4px -10px; color: rgba(255, 255, 255, 0.5); } }
+body.is-hw-dragging, body.is-hw-dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+/* 원래 자리: 같은 크기의 점선 빈칸 */
+.hw-card.is-drag-slot { border: 2px dashed color-mix(in srgb, var(--gold) 55%, transparent); background: color-mix(in srgb, var(--gold) 6%, transparent); box-shadow: inset 0 0 24px -12px var(--gold); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.hw-card.is-drag-slot > * { visibility: hidden; }
+/* 끌려 다니는 카드 */
+.hw-drag-ghost { position: fixed; z-index: 1000; margin: 0; pointer-events: none; animation: none !important; will-change: left, top, transform; transform-origin: 50% 30%; transition: transform 0.22s var(--spring), box-shadow 0.22s, opacity 0.22s; }
+.hw-drag-ghost.is-lifted { transform: rotate(1.6deg) scale(1.03); box-shadow: 0 28px 60px -18px rgba(0, 0, 0, 0.75), 0 0 0 1px color-mix(in srgb, var(--gold) 50%, transparent), 0 0 30px -8px color-mix(in srgb, var(--gold) 60%, transparent); opacity: 0.96; }
+.hw-drag-ghost.is-dropping { transition: left 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), top 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.22s; transform: none; }
+.hw-card.is-dropped { animation: hw-drop-settle 0.45s var(--spring) both !important; }
+@keyframes hw-drop-settle { 0% { box-shadow: var(--shadow), 0 0 0 2px color-mix(in srgb, var(--gold) 70%, transparent); } 40% { transform: scale(1.012); } 100% { transform: none; box-shadow: var(--shadow); } }
+@media (prefers-reduced-motion: reduce) {
+  .hw-drag-ghost, .hw-drag-ghost.is-lifted, .hw-drag-ghost.is-dropping { transition: none; transform: none; }
+  .hw-card.is-dropped { animation: none !important; }
+}

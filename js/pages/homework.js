@@ -12,6 +12,7 @@ import { MONSTER_PARK, parkRun, percentOf } from "../monster-park-calc.js";
 import { loadParkSettings } from "../monster-park-settings.js";
 import { loadMainCharacter, paintProfileButton } from "../profile.js";
 import { getSupabase } from "../supabase-client.js";
+import { moveKey, orderTasks, reorderSubset } from "../homework-order.js";
 import { ALARM_LEADS, alarmLines, alarmWanted, characterAlarmOn, dueAlarms, newAlarmWatch, readAlarm, taskAlarmOn, toggleCharacterAlarm, toggleTaskAlarm, writeAlarm } from "../homework-alarm.js";
 import { notify } from "../toast.js";
 
@@ -47,8 +48,27 @@ const READY_ONLY_KEY = "maple-note-homework-ready-only";
 const SOON_KEY = "maple-note-homework-soon";
 // 노말·카오스가 있는 숙제표의 정렬 기준 모드(숙제 key → 모드 key). 이 기기에만 기억한다.
 const SORT_MODE_KEY = "maple-note-homework-sort-mode";
-// 접은 숙제표(숙제 key → true 접음 / false 펼침). 적지 않은 숙제표는 모두 끝냈으면 접는다(2026-12-10). 이 기기에만 기억한다.
+// 접은 숙제표(숙제 key → true 접음 / false 펼침). 사용자가 접은 숙제표만 접는다(2026-12-18 사용자 요청: 모두 끝내도 자동으로 접지 않음). 이 기기에만 기억한다.
 const FOLD_KEY = "maple-note-homework-fold";
+// 숙제표 순서(2026-12-18): 계정(homework_prefs.task_order, sql/121)에 저장하고, 이 기기에도 같이 둔다(121 실행 전·저장 실패 대비).
+const ORDER_KEY = "maple-note-homework-order";
+
+function readLocalOrder() {
+  try {
+    const value = JSON.parse(localStorage.getItem(ORDER_KEY) || "[]");
+    return Array.isArray(value) ? value.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalOrder(value) {
+  try {
+    localStorage.setItem(ORDER_KEY, JSON.stringify(value));
+  } catch {
+    // 기억하지 못해도 이번에는 적용한다.
+  }
+}
 
 function tableMissing(error, pattern = /homework_(tasks|checks)/i) {
   const raw = `${error?.message || ""} ${error?.details || ""} ${error?.code || ""}`;
@@ -150,6 +170,7 @@ export async function render(root) {
         </select>
         <button type="submit" class="hw-add-save">추가</button>
       </form>
+      <p class="sr-only" aria-live="polite" data-order-live></p>
       <div class="hw-cards" data-cards><p class="hw-muted">불러오는 중입니다.</p></div>
       <dialog class="boss-time-dialog" data-time-dialog>
         <form data-time-form>
@@ -184,7 +205,6 @@ export async function render(root) {
   soonToggle.checked = readFlag(SOON_KEY);
   let sortModes = readSortModes();
   const folds = readFolds();
-  const keepOpen = new Set();
 
   let characters = [];
   let tasks = [];
@@ -210,6 +230,9 @@ export async function render(root) {
   const undoSlots = new Map();
   const parkUndo = new Map(); // 몬파 체크로 더한 경험치 되돌리기: "캐릭터:칸" → { before, after }
   let undoEpoch = 0;
+  let taskOrder = readLocalOrder(); // 숙제표 순서(숙제 key)
+  let dragging = null; // 숙제표를 끄는 중
+  let paintPending = false; // 끄는 동안 미룬 다시 그리기
   let alarm = readAlarm(); // 숙제 알림 설정(이 기기)
   const alarmWatch = newAlarmWatch();
   const alarmDialog = root.querySelector("[data-alarm-dialog]");
@@ -271,8 +294,13 @@ export async function render(root) {
     return null;
   }
 
+  // 사용자가 정한 순서(orderTasks). 숨긴 숙제도 자리를 지킨다.
+  function orderedTasks(now = Date.now()) {
+    return orderTasks(allTasks(now), taskOrder);
+  }
+
   function visibleTasks(now = Date.now()) {
-    return allTasks(now).filter((task) => !hiddenTasks.has(task.key));
+    return orderedTasks(now).filter((task) => !hiddenTasks.has(task.key));
   }
 
   function checkedAt(task, character) {
@@ -486,9 +514,9 @@ export async function render(root) {
     }
     const ratio = states.length ? doneCount / states.length : 0;
     const full = states.length > 0 && readyCount === 0;
-    // 접기: 캐릭터가 있는 숙제표만. 사용자가 정하지 않았으면 모두 끝낸 숙제표를 접는다.
+    // 접기: 캐릭터가 있는 숙제표만. 사용자가 접기 버튼으로 접은 것만 접는다(모두 끝내도 펼쳐 둔다).
     const foldable = !blocked && !isManaging && people.length > 0;
-    const folded = foldable && (folds[task.key] ?? (full && !keepOpen.has(task.key)));
+    const folded = foldable && folds[task.key] === true;
     if (folded) {
       const soonest = states.reduce((best, item) => (item.state.next != null && (!best || item.state.next < best) ? item.state.next : best), null);
       const readyFaces = states.filter((item) => !item.state.done).slice(0, 6).map((item) => `<span class="hw-fold-face" title="${escapeHtml(item.character.name)}">${face(item.character)}</span>`).join("");
@@ -501,6 +529,7 @@ export async function render(root) {
     const cardWidth = Math.max(290, (bare ? 0 : 140) + colCount * 116 + 40);
     return `<section class="hw-card${task.seasonal ? " is-seasonal" : ""}${full ? " is-full" : ""}${colCount <= 3 || folded ? " is-compact" : ""}${folded ? " is-folded" : ""}${!isManaging && !blocked && characters.length && !people.length && !blockedPeople.length ? " is-empty" : ""}" data-task-card="${escapeHtml(task.key)}" style="--i:${Math.min(index, 8)};--deg:${ratio * 360}deg;--card-w:${cardWidth}px">
       <header class="hw-card-head">
+        <button type="button" class="hw-grip" data-drag-handle="${escapeHtml(task.key)}" aria-label="${escapeHtml(task.name)} 숙제표 순서 바꾸기. 끌거나 화살표 키로 옮겨요" title="끌어서 순서 바꾸기"><svg viewBox="0 0 12 20" aria-hidden="true"><circle cx="3.5" cy="5" r="1.6"/><circle cx="8.5" cy="5" r="1.6"/><circle cx="3.5" cy="10" r="1.6"/><circle cx="8.5" cy="10" r="1.6"/><circle cx="3.5" cy="15" r="1.6"/><circle cx="8.5" cy="15" r="1.6"/></svg></button>
         <span class="hw-card-icon">${icon}</span>
         <span class="hw-card-title"><strong>${escapeHtml(task.name)} 숙제표</strong><small>${escapeHtml(task.sub)}</small>${task.note ? `<small class="hw-card-note${task.seasonal ? " is-rule" : ""}">${escapeHtml(task.note)}</small>` : ""}</span>
         ${task.key === "dojo" ? `<a class="hw-mini hw-link" href="/dojo/?log">자세한 기록</a>` : ""}
@@ -526,6 +555,12 @@ export async function render(root) {
   }
 
   function paintCards() {
+    // 끄는 중에는 다시 그리지 않는다(놓은 뒤에 그린다).
+    if (dragging) {
+      paintPending = true;
+      return;
+    }
+    paintPending = false;
     // 표를 다시 만들어도 사용자가 보고 있던 가로·세로 위치를 유지한다.
     const positions = new Map([...cardsBox.querySelectorAll("[data-task-card]")].map((card) => [card.dataset.taskCard, card.querySelector(".hw-tscroll")?.scrollLeft ?? 0]));
     const ancestors = [];
@@ -835,7 +870,7 @@ export async function render(root) {
       supabase.from("homework_tasks").select("id, name, reset_kind, sort_order, created_at").order("sort_order").order("created_at"),
       supabase.from("homework_checks").select("character_id, task_key, checked_at"),
       supabase.from("homework_members").select("character_id, task_key"),
-      supabase.from("homework_prefs").select("hidden_tasks").maybeSingle(),
+      supabase.from("homework_prefs").select("*").maybeSingle(),
       supabase.from("dojo_score_log").select("id, character_id, total, kind, recorded_at").order("recorded_at"),
       supabase.from("dojo_records").select("id, character_id, score, updated_at"),
       supabase.auth.getUser(),
@@ -863,6 +898,12 @@ export async function render(root) {
     if (!membersMissing && (memberResult.error || prefResult.error)) notify(translateDbError(memberResult.error || prefResult.error), "error");
     members = new Set((memberResult.error ? [] : (memberResult.data ?? [])).map((row) => `${row.character_id}:${row.task_key}`));
     hiddenTasks = new Set(prefResult.error ? [] : (prefResult.data?.hidden_tasks ?? []));
+    // 계정에 저장한 순서가 있으면 그 순서(다른 기기에서 바꾼 순서도 따라온다). 없으면 이 기기에 둔 순서.
+    const savedOrder = prefResult.error ? null : prefResult.data?.task_order;
+    if (Array.isArray(savedOrder) && savedOrder.length) {
+      taskOrder = savedOrder.map(String);
+      writeLocalOrder(taskOrder);
+    }
     dojoReady = ready && !tableMissing(dojoResult.error, /dojo_score_log/i);
     if (dojoReady && dojoResult.error) notify(translateDbError(dojoResult.error), "error");
     dojoLog = new Map();
@@ -1300,6 +1341,322 @@ export async function render(root) {
     }
   }
 
+  // ── 숙제표 순서 바꾸기(2026-12-18 사용자 요청: 지라 티켓처럼 끌어다 놓기) ─────────
+  // 카드 머리(버튼이 아닌 곳)나 ⋮⋮ 손잡이를 끌면 카드가 떠오르고, 원래 자리는 점선 빈칸이 되어 따라다닌다.
+  // 다른 카드는 FLIP(바뀌기 전 위치 → 새 위치로 미끄러짐)으로 비켜 준다. 터치는 손잡이로만(화면 스크롤과 겹치지 않게).
+  // Esc 는 취소, 손잡이에서 화살표 키로 한 칸씩 옮긴다.
+
+  const DRAG_START_PX = 6;
+  const SLIDE_MS = 220;
+  let press = null;
+  let suppressClick = false;
+  let orderSaveTimer = 0;
+  let orderSaveFrom = null;
+  let orderNoticeShown = false;
+
+  const cardsInBox = () => [...cardsBox.querySelectorAll(":scope > [data-task-card]")];
+  // 캐릭터가 없는 숙제표(is-empty)는 CSS order 로 늘 맨 뒤에 모인다. 끌기·화살표는 같은 묶음 안에서만 옮긴다.
+  const groupOf = (card) => (card.classList.contains("is-empty") ? 1 : 0);
+  const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+  // mutate 로 DOM 순서를 바꾸고, 각 카드를 보이던 자리에서 새 자리로 미끄러지게 한다.
+  function flipCards(mutate) {
+    const cards = cardsInBox();
+    const before = new Map(cards.map((card) => [card, card.getBoundingClientRect()]));
+    mutate();
+    if (reducedMotion()) return;
+    for (const card of cards) {
+      const from = before.get(card);
+      const to = card.getBoundingClientRect();
+      const dx = from.left - to.left;
+      const dy = from.top - to.top;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
+      card.style.transition = "none";
+      card.style.transform = `translate(${dx}px, ${dy}px)`;
+      card.getBoundingClientRect(); // 시작 위치를 먼저 그리게
+      card.style.transition = `transform ${SLIDE_MS}ms cubic-bezier(0.2, 0.8, 0.2, 1)`;
+      card.style.transform = "";
+      clearTimeout(card._flipTimer);
+      card._flipTimer = setTimeout(() => {
+        card.style.transition = "";
+        card.style.transform = "";
+      }, SLIDE_MS + 40);
+    }
+  }
+
+  function scrollParent(node) {
+    for (let el = node.parentElement; el; el = el.parentElement) {
+      const style = getComputedStyle(el);
+      if (/(auto|scroll)/.test(style.overflowY) && el.scrollHeight > el.clientHeight) return el;
+    }
+    return document.scrollingElement || document.documentElement;
+  }
+
+  // 보이는 숙제표 순서(DOM)를 전체 순서에 반영해 저장한다. 탭으로 가려진 숙제는 자리를 지킨다.
+  function commitOrder(visibleKeys) {
+    const full = orderedTasks().map((task) => String(task.key));
+    const next = reorderSubset(full, visibleKeys);
+    if (next.join("\u0000") === full.join("\u0000")) return false;
+    orderSaveFrom ??= taskOrder.length ? [...taskOrder] : full;
+    taskOrder = next;
+    writeLocalOrder(next);
+    clearTimeout(orderSaveTimer);
+    orderSaveTimer = setTimeout(saveOrder, 400);
+    return true;
+  }
+
+  async function saveOrder() {
+    const previous = orderSaveFrom;
+    const next = [...taskOrder];
+    orderSaveFrom = null;
+    if (!membersReady || !userId) return; // sql/031 전에는 이 기기에만
+    const supabase = await getSupabase();
+    const { error } = await supabase
+      .from("homework_prefs")
+      .upsert({ user_id: userId, task_order: next, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+    if (!root.isConnected || !error) return;
+    const raw = `${error.message || ""} ${error.details || ""} ${error.code || ""}`;
+    if (/task_order|PGRST204|42703/i.test(raw)) {
+      // sql/121 실행 전: 순서는 이 기기에 둔다.
+      if (!orderNoticeShown) notify("순서를 이 기기에만 저장했어요. 다른 기기에서도 같게 보려면 Supabase에서 sql/121_homework_task_order.sql을 실행해 주세요.", "info");
+      orderNoticeShown = true;
+      return;
+    }
+    if (next.join() === taskOrder.join() && previous) {
+      taskOrder = previous;
+      writeLocalOrder(previous);
+      paintCards();
+    }
+    notify(`순서를 저장하지 못했어요. ${translateDbError(error)}`, "error");
+  }
+
+  function announce(text) {
+    const live = root.querySelector("[data-order-live]");
+    if (live) live.textContent = text;
+  }
+
+  function startDrag(event) {
+    const { card, key } = press;
+    root.querySelector(".hw-page").classList.add("is-settled"); // 등장 연출(transform)이 FLIP 을 덮지 않게
+    const rect = card.getBoundingClientRect();
+    const ghost = card.cloneNode(true);
+    ghost.classList.add("hw-drag-ghost");
+    ghost.removeAttribute("data-task-card");
+    ghost.setAttribute("aria-hidden", "true");
+    ghost.inert = true;
+    for (const node of ghost.querySelectorAll("[id]")) node.removeAttribute("id");
+    Object.assign(ghost.style, { width: `${rect.width}px`, height: `${rect.height}px`, left: `${rect.left}px`, top: `${rect.top}px` });
+    root.querySelector(".hw-page").append(ghost);
+    card.classList.add("is-drag-slot");
+    document.body.classList.add("is-hw-dragging");
+    dragging = {
+      key, card, ghost,
+      offsetX: event.clientX - rect.left,
+      offsetY: event.clientY - rect.top,
+      x: event.clientX,
+      y: event.clientY,
+      startKeys: cardsInBox().map((item) => item.dataset.taskCard),
+      lockUntil: 0,
+      scroller: scrollParent(cardsBox),
+      frame: 0,
+    };
+    sfx("tick");
+    requestAnimationFrame(() => ghost.classList.add("is-lifted"));
+    dragging.frame = requestAnimationFrame(autoScroll);
+  }
+
+  function moveGhost() {
+    const { ghost, x, y, offsetX, offsetY } = dragging;
+    ghost.style.left = `${x - offsetX}px`;
+    ghost.style.top = `${y - offsetY}px`;
+  }
+
+  // 빈칸 옮기기: 포인터가 다른 카드 위에 있으면 그 카드의 앞쪽 반이면 앞, 뒤쪽 반이면 뒤로.
+  // 같은 묶음 카드보다 아래·오른쪽 끝을 넘으면 묶음 맨 뒤로. 카드 자리는 transform 을 뺀 배치 기준(offset)으로 잰다.
+  // 옮긴 뒤 줄이 다시 흘러 포인터 밑 카드가 바뀌어도 왔다 갔다 하지 않게, 포인터가 14px 더 움직여야 다시 옮긴다.
+  function placeSlot() {
+    if (!dragging || performance.now() < dragging.lockUntil) return;
+    const { card: slot } = dragging;
+    const box = cardsBox.getBoundingClientRect();
+    const px = dragging.x - box.left;
+    const py = dragging.y - box.top;
+    if (dragging.moved && Math.hypot(px - dragging.moved.x, py - dragging.moved.y) < 14) return;
+    const inside = (el) => px >= el.offsetLeft && px <= el.offsetLeft + el.offsetWidth && py >= el.offsetTop && py <= el.offsetTop + el.offsetHeight;
+    if (inside(slot)) return;
+    const group = cardsInBox().filter((card) => groupOf(card) === groupOf(slot));
+    const others = group.filter((card) => card !== slot);
+    if (!others.length) return;
+    let ref; // 이 카드 앞에 빈칸을 넣는다(null 이면 묶음 맨 뒤)
+    const target = others.find(inside);
+    if (target) {
+      // 같은 줄에 다른 카드가 있으면 왼쪽·오른쪽 반, 한 줄에 혼자면(모바일 한 줄 배치 등) 위·아래 반으로 정한다.
+      const shareRow = group.some((card) => card !== target && Math.abs(card.offsetTop - target.offsetTop) < 4);
+      const after = shareRow ? px > target.offsetLeft + target.offsetWidth / 2 : py > target.offsetTop + target.offsetHeight / 2;
+      if (after ? target.nextElementSibling === slot : target.previousElementSibling === slot) return;
+      ref = after ? target.nextElementSibling : target;
+    } else {
+      const last = others[others.length - 1];
+      const bottom = Math.max(...group.map((card) => card.offsetTop + card.offsetHeight));
+      const pastEnd = py > bottom || (py >= last.offsetTop && px > last.offsetLeft + last.offsetWidth);
+      if (!pastEnd || group[group.length - 1] === slot) return;
+      ref = last.nextElementSibling;
+    }
+    flipCards(() => cardsBox.insertBefore(slot, ref));
+    dragging.lockUntil = performance.now() + 90;
+    dragging.moved = { x: px, y: py };
+    sfx("tick");
+  }
+
+  // 화면 위·아래 끝에 가까이 끌면 그쪽으로 스크롤한다(가까울수록 빠르게).
+  function autoScroll() {
+    if (!dragging) return;
+    const edge = 80;
+    const height = window.innerHeight;
+    const { y, scroller } = dragging;
+    const speed = y < edge ? -((edge - y) / edge) * 20 : y > height - edge ? ((y - (height - edge)) / edge) * 20 : 0;
+    if (speed) {
+      scroller.scrollBy(0, speed);
+      placeSlot();
+    }
+    dragging.frame = requestAnimationFrame(autoScroll);
+  }
+
+  function endDrag(cancel) {
+    const drag = dragging;
+    if (!drag) return;
+    cancelAnimationFrame(drag.frame);
+    if (cancel) {
+      const byKey = new Map(cardsInBox().map((card) => [card.dataset.taskCard, card]));
+      flipCards(() => {
+        for (const key of drag.startKeys) if (byKey.has(key)) cardsBox.append(byKey.get(key));
+      });
+    }
+    const keys = cardsInBox().map((card) => card.dataset.taskCard);
+    const changed = !cancel && keys.join("\u0000") !== drag.startKeys.join("\u0000");
+    const finish = () => {
+      drag.ghost.remove();
+      drag.card.classList.remove("is-drag-slot");
+      dragging = null;
+      document.body.classList.remove("is-hw-dragging");
+      if (changed || paintPending) paintCards();
+      const placed = cardsBox.querySelector(`[data-task-card="${CSS.escape(drag.key)}"]`);
+      if (placed && !reducedMotion()) {
+        placed.classList.add("is-dropped");
+        setTimeout(() => placed.classList.remove("is-dropped"), 450);
+      }
+    };
+    if (changed) {
+      commitOrder(keys);
+      const name = visibleTasks().find((task) => String(task.key) === drag.key)?.name ?? "숙제";
+      const visual = cardsInBox().filter((card) => groupOf(card) === groupOf(drag.card)).map((card) => card.dataset.taskCard);
+      announce(`${name} 숙제표를 ${visual.indexOf(drag.key) + 1}번째로 옮겼어요`);
+      sfx("check");
+    } else if (cancel) sfx("uncheck");
+    if (reducedMotion()) {
+      finish();
+      return;
+    }
+    // 떠 있던 카드가 빈칸 자리로 내려앉는다.
+    const to = drag.card.getBoundingClientRect();
+    drag.ghost.classList.remove("is-lifted");
+    drag.ghost.classList.add("is-dropping");
+    drag.ghost.style.left = `${to.left}px`;
+    drag.ghost.style.top = `${to.top}px`;
+    setTimeout(finish, SLIDE_MS);
+  }
+
+  function moveByKey(handle, step) {
+    const card = handle.closest("[data-task-card]");
+    if (!card) return;
+    // 화면에 보이는 순서(같은 묶음)에서 이웃 카드와 자리를 바꾼다.
+    const group = cardsInBox().filter((item) => groupOf(item) === groupOf(card));
+    const keys = group.map((item) => item.dataset.taskCard);
+    const moved = moveKey(keys, card.dataset.taskCard, step);
+    if (moved.join("\u0000") === keys.join("\u0000")) {
+      sfx("uncheck");
+      return;
+    }
+    const neighbor = group[keys.indexOf(card.dataset.taskCard) + step];
+    root.querySelector(".hw-page").classList.add("is-settled");
+    flipCards(() => cardsBox.insertBefore(card, step < 0 ? neighbor : neighbor.nextElementSibling));
+    const next = cardsInBox().map((item) => item.dataset.taskCard);
+    commitOrder(next);
+    sfx("tick");
+    const name = visibleTasks().find((task) => String(task.key) === card.dataset.taskCard)?.name ?? "숙제";
+    announce(`${name} 숙제표를 ${moved.indexOf(card.dataset.taskCard) + 1}번째로 옮겼어요`);
+    handle.focus({ preventScroll: true });
+    card.scrollIntoView?.({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
+  }
+
+  root.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || dragging) return;
+    const card = event.target.closest("[data-task-card]");
+    if (!card || card.parentElement !== cardsBox) return;
+    const grip = event.target.closest("[data-drag-handle]");
+    if (!grip) {
+      // 손잡이가 아니면 카드 머리의 빈 곳에서만(버튼·링크는 그대로 눌리게). 터치는 스크롤과 겹치지 않게 손잡이로만.
+      if (event.pointerType === "touch" || !event.target.closest(".hw-card-head")) return;
+      if (event.target.closest("button, a, input, label, select, textarea, [role=group]")) return;
+    } else event.preventDefault();
+    press = { card, key: card.dataset.taskCard, x: event.clientX, y: event.clientY, id: event.pointerId };
+  });
+
+  const onPointerMove = (event) => {
+    if (!root.isConnected) return detachDrag();
+    if (!press || event.pointerId !== press.id) return;
+    if (!dragging) {
+      if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < DRAG_START_PX) return;
+      startDrag(event);
+    }
+    event.preventDefault();
+    dragging.x = event.clientX;
+    dragging.y = event.clientY;
+    moveGhost();
+    placeSlot();
+  };
+  const onPointerUp = (event) => {
+    if (!root.isConnected) return detachDrag();
+    if (!press || event.pointerId !== press.id) return;
+    press = null;
+    if (!dragging) return;
+    suppressClick = true;
+    setTimeout(() => (suppressClick = false), 80);
+    endDrag(event.type === "pointercancel");
+  };
+  const onDragKey = (event) => {
+    if (event.key === "Escape" && dragging) {
+      event.preventDefault();
+      press = null;
+      endDrag(true);
+    }
+  };
+  function detachDrag() {
+    window.removeEventListener("pointermove", onPointerMove);
+    window.removeEventListener("pointerup", onPointerUp);
+    window.removeEventListener("pointercancel", onPointerUp);
+    window.removeEventListener("keydown", onDragKey);
+    document.body.classList.remove("is-hw-dragging");
+  }
+  window.addEventListener("pointermove", onPointerMove, { passive: false });
+  window.addEventListener("pointerup", onPointerUp);
+  window.addEventListener("pointercancel", onPointerUp);
+  window.addEventListener("keydown", onDragKey);
+  // 끌고 난 뒤 따라오는 클릭(손잡이·머리 버튼)은 무시한다.
+  root.addEventListener("click", (event) => {
+    if (!suppressClick) return;
+    suppressClick = false;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
+  root.addEventListener("keydown", (event) => {
+    const handle = event.target.closest?.("[data-drag-handle]");
+    if (!handle || dragging) return;
+    const step = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    moveByKey(handle, step);
+  });
+
   // ── 이벤트 ────────────────────────────────────────────────
 
   // 휠로 표를 가로로 넘기다 끝에 닿아도, 같은 휠 동작(잠깐 멈추기 전까지)은 표에 붙잡아 화면이 따라 내려가지 않게 한다.
@@ -1381,8 +1738,6 @@ export async function render(root) {
       return;
     }
     const checkButton = event.target.closest("[data-check]");
-    // 이번 화면에서 체크한 숙제표는 다 끝내도 자동으로 접지 않는다(바로 취소할 수 있게).
-    if (checkButton) keepOpen.add(checkButton.closest("[data-task-card]")?.dataset.taskCard);
     if (checkButton) {
       const task = findUnit(checkButton.dataset.check);
       const character = characters.find((item) => item.id === checkButton.dataset.character);
@@ -1593,6 +1948,7 @@ export async function render(root) {
   const timer = setInterval(() => {
     if (!root.isConnected) {
       clearInterval(timer);
+      detachDrag();
       return;
     }
     ticks += 1;
