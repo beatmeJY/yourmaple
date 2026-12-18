@@ -1,4 +1,5 @@
 import { normalizeMapSearch, isExactMapMatch, compareExactMaps } from "./map-search.js";
+import { markName, searchMaps } from "./map-quick-search.js";
 import { playerPortals, hasDirectionalFloors } from "./map-portals.js";
 import { mapRegionIcon } from "./map-region-icon.js";
 import { mountRouteGuide } from "./map-route-view.js";
@@ -87,13 +88,15 @@ export async function mountMapPathfinder(body, output, from = null) {
       if (!selected[key]) {
         const query = normalize(input.value);
         const exact = maps.filter(map => isExactMapMatch(map,query) || (!!query && normalize(label(map))===query));
+        // 똑같은 이름이 없으면 목록 맨 위(줄임말로 찾은 맵 포함)를 고릅니다.
+        const top = !exact.length && body.querySelector(`[data-path-matches="${key}"] [data-path-pick]`);
+        if (top) top.click();
         // 같은 이름의 맵이 여러 개면 임의로 고르지 않고 목록에서 선택합니다.
-        if (exact.length !== 1) {
+        else if (exact.length !== 1) {
           output.hidden = false;
           output.textContent = exact.length > 1 ? '같은 이름의 맵이 여러 곳이에요. 지역을 확인하고 선택해 주세요.' : '검색 결과에서 정확한 맵을 선택해 주세요.';
           return;
-        }
-        setSelected(key, exact[0]);
+        } else setSelected(key, exact[0]);
       }
       closeMatches();
       if (key === 'from') body.querySelector('[data-path-input="to"]').focus();
@@ -107,9 +110,11 @@ export async function mountMapPathfinder(body, output, from = null) {
       const q = normalize(input.value);
       if (!q) { matches.replaceChildren();input.closest(".map-path-picker").classList.remove("is-open"); return; }
       input.closest(".map-path-picker").classList.add("is-open");
-      const found = maps.filter(m => normalize(`${m.name} ${m.street_name ?? ""} ${m.source_id}`).includes(q))
-        .sort((a, b) => compareExactMaps(a,b,q) || a.name.localeCompare(b.name, "ko")).slice(0, 8);
-      matches.innerHTML = found.length ? found.map(m => `<button type="button" data-path-pick="${escapeHtml(String(m.source_id))}">${mapRegionIcon(m.street_name,m.source_id)}<span class="map-path-match-copy"><b>${escapeHtml(m.name)}</b><small>${escapeHtml(m.street_name ?? "지역 미제공")}</small></span></button>`).join("") : `<p>일치하는 맵이 없어요.</p>`;
+      // 줄임말 검색(망2 → 망각의 길2, js/map-quick-search.js). "퀸스로드 : 에레브"처럼 접두사를 뺀 이름이 똑같은 맵도 맨 앞.
+      const found = searchMaps(maps, input.value, 40).map((item, i) => ({ ...item, i }))
+        .sort((a, b) => compareExactMaps(a.map,b.map,q) || a.i - b.i).slice(0, 8);
+      const marked = ({ map, match }) => markName(map.name, match.positions).map(part => part.hit ? `<mark>${escapeHtml(part.char)}</mark>` : escapeHtml(part.char)).join("");
+      matches.innerHTML = found.length ? found.map(({ map: m, match }) => `<button type="button" data-path-pick="${escapeHtml(String(m.source_id))}">${mapRegionIcon(m.street_name,m.source_id)}<span class="map-path-match-copy"><b>${marked({ map: m, match })}</b><small>${escapeHtml(m.street_name ?? "지역 미제공")}</small></span></button>`).join("") : `<p>일치하는 맵이 없어요.</p>`;
       matches.querySelectorAll("[data-path-pick]").forEach(button => button.onclick = event => { event.preventDefault();event.stopPropagation();setSelected(key, maps.find(m => String(m.source_id) === button.dataset.pathPick)); input.focus(); });
     });
   }

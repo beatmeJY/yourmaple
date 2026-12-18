@@ -1,4 +1,4 @@
-import { compareExactMaps } from "./map-search.js";
+import { mapMatch } from "./map-quick-search.js";
 // 로컬 전용 가짜 DB(2026-10-20 사용자 요청): Google·Discord 로그인 없이 화면을 확인한다.
 // 127.0.0.1·localhost 에서 주소에 ?mock(로그인된 상태) 또는 ?mock=guest(로그인 전)를 붙이면 켜진다. ?mock=0 이면 끈다.
 // ?mock=reset 은 샘플 데이터로 다시 시작한다. 데이터는 이 브라우저 localStorage(ym-mock-db)에만 저장되고 실제 Supabase 는 부르지 않는다.
@@ -278,6 +278,7 @@ class Query {
     // sql/063·069 와 같이 도감 변경 이력은 관리자만 읽는다.
     if (this.table === "catalog_changes" && this.action === "select" && !reviewAllowed()) return { data: [], error: null, count: 0 };
     if (this.table === "catalog_quests") mockQuests(); // 퀘스트 표를 바로 읽는 화면(돈 되는 퀘스트)도 연습용 퀘스트를 보게
+    if (this.table === "catalog_maps") mockMaps(); // 맵 표를 바로 읽는 화면(사냥 기록 맵 고르기·길찾기)도 연습용 맵을 보게
     const rows = rowsOf(this.table);
     let result = [];
     if (this.action === "select") {
@@ -683,10 +684,12 @@ const RPCS = {
   // 맵 정보(sql/076 흉내). 처음 열면 연습용 맵 3개를 넣는다(예전 가짜 DB 에도 생기게).
   catalog_search_maps({p_query="",p_street="",p_page=0}={}) {
     const norm=v=>String(v??"").replace(/\s+/g,"").toLowerCase(), q=norm(p_query);
-    const matched=mockMaps().map(m=>({...m,...mapMonsters(m.id)})).filter(m=>(!q||norm(m.name).includes(q)||norm(m.street_name).includes(q)||String(m.source_id)===p_query.trim()||m.all.some(x=>norm(x.name).includes(q))));
-    const filtered=matched.filter(m=>!p_street||m.street_name===p_street).sort((a,b)=>compareExactMaps(a,b,p_query)||(a.min_level??Infinity)-(b.min_level??Infinity)||a.name.localeCompare(b.name));
+    // sql/123 과 같은 순위: 이름 줄임말(mapMatch) → 지역·몬스터 이름만 맞음(5). 같은 순위는 숫자 맞음·짧은 이름(줄임말)·레벨 순.
+    const rankOf=m=>{if(!q)return{rank:0,numberMiss:0};const hit=mapMatch(m,p_query);if(hit&&hit.rank<5)return hit;if(norm(m.street_name).includes(q)||m.all.some(x=>norm(x.name).includes(q)))return{rank:5,numberMiss:hit?.numberMiss??0};return null;};
+    const matched=mockMaps().map(m=>({...m,...mapMonsters(m.id)})).map(m=>({m,r:rankOf(m)})).filter(x=>x.r).map(({m,r})=>({...m,_r:r}));
+    const filtered=matched.filter(m=>!p_street||m.street_name===p_street).sort((a,b)=>a._r.rank-b._r.rank||a._r.numberMiss-b._r.numberMiss||(a._r.rank>=3&&a._r.rank<=4?norm(a.name).length-norm(b.name).length:0)||(a.min_level??Infinity)-(b.min_level??Infinity)||a.name.localeCompare(b.name));
     const streets={};for(const m of matched)streets[m.street_name??""]=(streets[m.street_name??""]??0)+1;
-    return {rows:filtered.slice(p_page*24,p_page*24+24).map(({all,portals:_p,spawns:_s,minimap,render,...m})=>({...m,image_v:minimap?.v??render?.v??null,monsters:all.slice(0,4)})),total:filtered.length,streets,revision:1};
+    return {rows:filtered.slice(p_page*24,p_page*24+24).map(({all,portals:_p,spawns:_s,minimap,render,_r,...m})=>({...m,image_v:minimap?.v??render?.v??null,monsters:all.slice(0,4)})),total:filtered.length,streets,revision:1};
   },
   catalog_map_detail({p_id=null,p_source_id=null}={}) {
     const map=mockMaps().find(m=>m.id===p_id||(p_source_id!=null&&m.source_id===Number(p_source_id)));

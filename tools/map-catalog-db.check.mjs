@@ -154,5 +154,22 @@ assert.ok(!(await search({q:'엘리니아'})).rows.some(m=>m.source_id===1010000
 const exactSql=fs.readFileSync('sql/097_map_exact_search_first.sql','utf8');await db.exec(exactSql);await db.exec(exactSql);
 assert.equal((await search({q:'엘리니아'})).rows[0].source_id,101000000);assert.equal((await search({q:'엘 리 니 아'})).rows[0].source_id,101000000);assert.equal((await search({q:'에레브'})).rows[0].source_id,130000000);assert.equal((await search({q:'101000000'})).rows[0].source_id,101000000);
 const first=(await search({q:'엘리니아'})),second=(await search({q:'엘리니아',page:1}));assert.equal(first.total,31);assert.equal(first.rows.length,24);assert.equal(second.rows.length,7);assert.equal(new Set([...first.rows,...second.rows].map(m=>m.source_id)).size,31);assert.equal((await search({q:'엘리니아',street:'없음'})).total,0,'지역 필터 유지');
+// 123: 줄임말 검색. 097 의 정확한 이름 우선·페이지·지역 필터·몬스터 이름 검색은 그대로.
+await db.exec(`insert into catalog_maps(source_id,name,street_name)values(270020100,'망각의 길1','시간의신전'),(270020200,'망각의 길2','시간의신전'),(270020210,'망각 속 쉼터2','시간의신전'),(270020211,'망각의 길12','시간의신전'),(211040300,'얼음 골짜기2','엘나스'),(990000001,'100%_맵\\x','시험')`);
+assert.equal((await search({q:'망2'})).total,0,'097 은 줄임말을 못 찾음');
+const abbrevSql=fs.readFileSync('sql/123_map_abbrev_search.sql','utf8');await db.exec(abbrevSql);await db.exec(abbrevSql);
+const names=async(q,n=4)=>(await search({q})).rows.slice(0,n).map(m=>m.name);
+assert.deepEqual(await names('망2'),['망각의 길2','망각 속 쉼터2','망각의 길12'],'숫자가 통째로 같은 맵 먼저, 길12 는 뒤');
+assert.equal((await names('망길12'))[0],'망각의 길12');
+assert.equal((await names('얼골2'))[0],'얼음 골짜기2');
+await db.exec(`insert into catalog_maps(source_id,name,street_name)values(990000002,'깊은 망각','시험')`);
+assert.equal((await names('망각',9)).at(-1),'깊은 망각','그 글자로 시작하는 이름 먼저, 들어 있기만 한 이름은 뒤');
+assert.equal((await search({q:'길망'})).total,0,'글자 순서가 다르면 아님');
+assert.equal((await search({q:'%'})).total,1,'% 는 글자 그대로');assert.equal((await search({q:'_'})).total,1,'_ 는 글자 그대로');assert.equal((await search({q:'\\x'})).total,1,'\\ 도 글자 그대로');
+assert.equal((await search({q:'엘리니아'})).rows[0].source_id,101000000);assert.equal((await search({q:'101000000'})).rows[0].source_id,101000000);
+assert.equal((await search({q:'엘리니아'})).total,31);assert.equal((await search({q:'엘리니아',page:1})).rows.length,7);
+assert.equal((await search({q:'망2',street:'엘나스'})).total,0,'지역 필터 유지');
+assert.ok((await search({q:'달팽이'})).total>0,'몬스터 이름 검색 유지');
+assert.equal((await search({})).total,(await db.query('select count(*)::int n from catalog_maps')).rows[0].n,'빈 검색은 전부');
 await db.close();
 console.log("map-catalog(sql/076): 공개 목록·검색·지역·상세·몬스터의 맵, 직접 쓰기 거절, 관리자 수정·버전·이력, 다시 등록·연결 맞추기·재실행 통과");

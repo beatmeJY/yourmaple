@@ -5,6 +5,8 @@ import { matchesPointLevel, matchesText, readLevelFilter } from "../filters.js";
 import { BURST_COLORS, burstAt, celebrate, sfx } from "../effects.js";
 import { asBig, expRatio, formatPerMinute, formatRatio, formatSigned, HUNT_UNITS, hourMeso, hourToUnit, mulDivRound, perHour, shortCount, timerGain } from "../hunt-calc.js";
 import { findJob, jobDisplayName, jobStyle, normalizeJobName } from "../job-label.js";
+import { markName, searchMaps } from "../map-quick-search.js";
+import { mapRegionIcon, mountMapRegionIcons } from "../map-region-icon.js";
 import { loadMainCharacter, mainCharacterId } from "../profile.js";
 import { getSupabase } from "../supabase-client.js";
 import { notify } from "../toast.js";
@@ -12,7 +14,34 @@ import { notify } from "../toast.js";
 const huntColumns =
   "id, character_id, character_name, job, level, potion_cost, leech_fee, exp_per_hour, meso_per_hour, title, memo, created_at";
 // sql/066 실행 뒤에 생기는 실측 칸(걸린 초·얻은 EXP·메소). 실행 전이면 위 칸만 읽고 실측은 저장하지 않는다.
-const measuredColumns = `${huntColumns}, measured_seconds, exp_gain, meso_gain`;
+const measuredColumns = "measured_seconds, exp_gain, meso_gain";
+// sql/122 실행 뒤에 생기는 고른 맵 번호. 실행 전이면 맵을 골라도 이름(title)만 저장한다.
+const mapColumns = "map_id";
+
+// 맵 고르기용 이름 목록(맵 번호·이름·지역만). 한 번 읽으면 이 탭에서 다시 쓴다.
+let mapNames = null;
+let mapNamesLoading = null;
+async function loadMapNames() {
+  if (mapNames) return mapNames;
+  if (mapNamesLoading) return mapNamesLoading;
+  mapNamesLoading = (async () => {
+    const supabase = await getSupabase();
+    const rows = [];
+    for (let offset = 0; ; offset += 1000) {
+      const { data, error } = await supabase.from("catalog_maps").select("source_id, name, street_name").order("source_id", { ascending: true }).range(offset, offset + 999);
+      if (error) throw error;
+      rows.push(...(data ?? []));
+      if ((data?.length ?? 0) < 1000) break;
+    }
+    mapNames = rows;
+    return rows;
+  })();
+  try {
+    return await mapNamesLoading;
+  } finally {
+    mapNamesLoading = null;
+  }
+}
 
 const jobFamilies = ["전사", "마법사", "궁수", "도적", "해적"];
 
@@ -92,7 +121,7 @@ function consumePendingAdd() {
 // 사냥 타이머: 다른 화면에 갔다 오거나 새로고침해도 이어지도록 시작 시각을 브라우저에 기억한다.
 const TIMER_KEY = "maple-note-hunt-timer";
 // characterId: null이면 대표 캐릭터, ""이면 직접 입력(charName·level·job). editingId가 있으면 그 기록을 고치는 중.
-const blankTimer = { running: false, startedAt: 0, before: 0, title: "", exp: "", meso: "", expStart: "", expEnd: "", mesoStart: "", mesoEnd: "", potion: "", leech: "", memo: "", characterId: null, charName: "", level: "", job: "", editingId: "" };
+const blankTimer = { running: false, startedAt: 0, before: 0, title: "", exp: "", meso: "", expStart: "", expEnd: "", mesoStart: "", mesoEnd: "", potion: "", leech: "", memo: "", characterId: null, charName: "", level: "", job: "", editingId: "", mapId: null };
 
 function readTimer() {
   try {
@@ -149,6 +178,13 @@ function spanText(seconds) {
   return `${sec}초`;
 }
 
+// 기록 줄 제목 옆 맵 정보 링크(맵을 고른 기록만)
+function mapLink(row) {
+  const id = Number(row.map_id);
+  if (!Number.isInteger(id) || id < 0) return "";
+  return `<a class="hu-row-map" href="/maps/${id}/" title="맵 정보 보기" aria-label="${escapeHtml(String(row.title || "").trim() || "이 맵")} 맵 정보 보기">${mapRegionIcon("", id) || "🗺"}</a>`;
+}
+
 export async function render(root) {
   root.innerHTML = `
     <div class="hu-page">
@@ -176,6 +212,12 @@ export async function render(root) {
               </div>
               <div class="hu-timer-grid">
               <div class="hu-timer-col">
+              <div class="hu-well hu-map-pick" data-map-pick>
+                <label for="hu-map-input"><span>어디서 사냥했나요?</span></label>
+                <div class="hu-map-chosen" data-map-chosen hidden></div>
+                <input id="hu-map-input" data-timer-field="title" data-map-input role="combobox" aria-expanded="false" aria-controls="hu-map-list" aria-autocomplete="list" autocomplete="off" maxlength="100" placeholder="맵 이름 · 줄여 써도 돼요 (예: 망2)" />
+                <div class="hu-map-list" id="hu-map-list" role="listbox" aria-label="맵 고르기" data-map-list hidden></div>
+              </div>
               <label class="hu-well"><span>기록할 캐릭터</span><select data-timer-character aria-label="기록할 캐릭터"></select></label>
               <div class="hu-wells hu-direct-who" data-direct-who hidden>
                 <label class="hu-well" data-direct-field="charName"><span>캐릭터명</span><input data-timer-field="charName" autocomplete="off" placeholder="이름" /></label>
@@ -189,9 +231,6 @@ export async function render(root) {
                   <label class="hu-well"><span>분</span><input data-measured-time inputmode="numeric" autocomplete="off" placeholder="0" /></label>
                   <label class="hu-well"><span>초</span><input data-measured-sec inputmode="numeric" autocomplete="off" placeholder="0" /></label>
                 </div>
-              </div>
-              <div class="hu-wells">
-                <label class="hu-well is-wide"><span>사냥터</span><input data-timer-field="title" autocomplete="off" placeholder="예: 엘나스 헥터, 파풀라투스" /></label>
               </div>
               </div>
               <div class="hu-timer-col">
@@ -268,6 +307,8 @@ export async function render(root) {
   let pickedJobKey = "";
   let loadId = 0;
   let measuredReady = true;
+  let mapReady = true;
+  const huntSelect = () => [huntColumns, measuredReady && measuredColumns, mapReady && mapColumns].filter(Boolean).join(", ");
   // 타이머 기록에 쓰는 캐릭터. 처음에는 대표 캐릭터.
   let timerCharacterId = "";
 
@@ -586,7 +627,7 @@ export async function render(root) {
       : "";
     return `<article class="hu-row${top ? " is-best" : ""}" style="--i:${Math.min(index, 12)}">
       <span class="hu-row-name">
-        <span class="hu-row-title"><strong>${escapeHtml(heading)}</strong>${top ? `<span class="hu-best">최고</span>` : ""}</span>
+        <span class="hu-row-title"><strong>${escapeHtml(heading)}</strong>${mapLink(row)}${top ? `<span class="hu-best">최고</span>` : ""}</span>
         <span class="hu-row-who">${escapeHtml(who)}</span>
         ${measured}
       </span>
@@ -648,6 +689,92 @@ export async function render(root) {
     who.innerHTML = character
       ? `기록할 캐릭터 <b>${escapeHtml(character.name)}</b>${character.level ? ` · Lv.${escapeHtml(formatCount(character.level))}` : ` · <span>레벨을 적어 주세요</span>`}`
       : `캐릭터명과 레벨을 적어 주세요.`;
+  }
+
+  // ── 맵 고르기: 이름을 줄여 써도(망2 → 망각의 길2) 도감 맵이 뜬다. 맵이 아닌 사냥(파풀라투스 등)은 적은 글자 그대로.
+  let mapActive = 0;
+  let mapMatches = [];
+  const mapInput = () => root.querySelector("[data-map-input]");
+  function mapById(id) {
+    return id == null ? null : (mapNames ?? []).find((map) => Number(map.source_id) === Number(id)) ?? null;
+  }
+  function closeMapList() {
+    const list = root.querySelector("[data-map-list]");
+    if (!list) return;
+    list.hidden = true;
+    list.replaceChildren();
+    mapMatches = [];
+    mapInput()?.setAttribute("aria-expanded", "false");
+    mapInput()?.removeAttribute("aria-activedescendant");
+  }
+  function paintMapList({ typing = true } = {}) {
+    const list = root.querySelector("[data-map-list]");
+    const input = mapInput();
+    // 목록이 늦게 도착했을 때는 그사이 다른 칸으로 옮겼으면 열지 않는다.
+    if (!list || !input || input.hidden || (!typing && document.activeElement !== input)) return;
+    const query = input.value;
+    if (!query.trim()) { closeMapList(); return; }
+    if (!mapNames) {
+      list.hidden = false;
+      list.innerHTML = `<p class="hu-map-note">맵 목록을 불러오는 중이에요…</p>`;
+      loadMapNames().then(() => root.isConnected && paintMapList({ typing: false })).catch(() => {
+        if (!root.isConnected) return;
+        list.innerHTML = `<p class="hu-map-note">맵 목록을 못 불러왔어요. 사냥터 이름을 그대로 적어도 돼요.</p>`;
+      });
+      return;
+    }
+    mapMatches = searchMaps(mapNames, query, 8);
+    mapActive = Math.min(mapActive, Math.max(0, mapMatches.length - 1));
+    list.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+    list.innerHTML = mapMatches.length
+      ? mapMatches.map(({ map, match }, index) => {
+        const name = markName(map.name, match.positions).map((part) => part.hit ? `<b>${escapeHtml(part.char)}</b>` : escapeHtml(part.char)).join("");
+        return `<button type="button" class="hu-map-opt${index === mapActive ? " is-active" : ""}" id="hu-map-opt-${index}" role="option" aria-selected="${index === mapActive}" data-map-option="${escapeHtml(String(map.source_id))}" style="--i:${index}">
+          <span class="hu-map-opt-icon" aria-hidden="true">${mapRegionIcon(map.street_name, map.source_id)}</span>
+          <span class="hu-map-opt-name">${name}</span>
+          <span class="hu-map-opt-street">${escapeHtml(map.street_name || "")}</span>
+        </button>`;
+      }).join("") + `<p class="hu-map-note">맵이 아니면(파풀라투스 등) 적은 그대로 저장돼요.</p>`
+      : `<p class="hu-map-note">맞는 맵이 없어요. 적은 이름 그대로 저장돼요.</p>`;
+    if (mapMatches.length) input.setAttribute("aria-activedescendant", `hu-map-opt-${mapActive}`);
+    else input.removeAttribute("aria-activedescendant");
+  }
+  function pickMap(sourceId) {
+    const map = mapById(sourceId);
+    if (!map) return;
+    timer = { ...timer, title: map.name, mapId: Number(map.source_id) };
+    saveTimer();
+    closeMapList();
+    paintMapChosen(true);
+    sfx("tick");
+  }
+  function clearMap() {
+    timer = { ...timer, title: "", mapId: null };
+    saveTimer();
+    paintMapChosen();
+    const input = mapInput();
+    if (input) { input.value = ""; input.focus(); }
+  }
+  // 고른 맵은 카드로 보이고 입력칸은 숨는다. 이름을 바꿔 적었으면(맵 번호와 이름이 안 맞으면) 입력칸만 보인다.
+  function paintMapChosen(pop = false) {
+    const chosen = root.querySelector("[data-map-chosen]");
+    const input = mapInput();
+    if (!chosen || !input) return;
+    const id = timer.mapId;
+    const map = mapById(id);
+    const name = String(timer.title || "").trim();
+    const show = id != null && name !== "";
+    chosen.hidden = !show;
+    input.hidden = show;
+    if (!show) { chosen.replaceChildren(); return; }
+    if (!map && !mapNames) loadMapNames().then(() => root.isConnected && paintMapChosen()).catch(() => {});
+    chosen.innerHTML = `<span class="hu-map-chip${pop ? " is-pop" : ""}">
+      <span class="hu-map-chip-icon" aria-hidden="true">${mapRegionIcon(map?.street_name, id)}</span>
+      <span class="hu-map-chip-copy"><strong>${escapeHtml(name)}</strong><small>${escapeHtml(map?.street_name || "")}${map?.street_name ? " · " : ""}맵 ${escapeHtml(String(id))}</small></span>
+      <a class="hu-map-chip-link" href="/maps/${Number(id)}/" title="맵 정보 보기">맵 정보</a>
+      <button type="button" class="hu-map-chip-clear" data-map-clear aria-label="고른 맵 지우고 다시 고르기" title="다시 고르기">×</button>
+    </span>`;
   }
 
   function hasDraft() {
@@ -754,6 +881,7 @@ export async function render(root) {
     paintMeasuredInputs();
     for (const input of root.querySelectorAll("[data-timer-field]")) input.value = timer[input.dataset.timerField] || "";
     paintGains();
+    paintMapChosen();
   }
 
   let tick = 0;
@@ -859,6 +987,7 @@ export async function render(root) {
       title,
       memo: storeMeasured ? userMemo || null : [autoMemo, userMemo].filter(Boolean).join("\n"),
       ...(storeMeasured ? { measured_seconds: seconds, exp_gain: exp.value.toString(), meso_gain: (meso.value ?? 0n).toString() } : {}),
+      ...(mapReady ? { map_id: timer.mapId != null && title === String(timer.title || "").trim() ? Number(timer.mapId) : null } : {}),
     });
   }
 
@@ -884,7 +1013,7 @@ export async function render(root) {
       }
       saved = data ?? { id: editingId };
       // 화면을 떠났어도 같은 측정이 두 번 저장되지 않게 칸은 먼저 비운다(사냥터·직접 입력 캐릭터는 다음 기록에 그대로 둔다).
-      timer = { ...blankTimer, title: editingId ? "" : timer.title, characterId: timer.characterId, charName: timer.charName, level: timer.level, job: timer.job };
+      timer = { ...blankTimer, title: editingId ? "" : timer.title, mapId: editingId ? null : timer.mapId, characterId: timer.characterId, charName: timer.charName, level: timer.level, job: timer.job };
       saveTimer();
     } finally {
       finishing = false;
@@ -949,6 +1078,7 @@ export async function render(root) {
       ...blankTimer,
       before: seconds,
       title: hunt.title || "",
+      mapId: hunt.map_id ?? null,
       exp: expGain.toLocaleString("ko-KR"),
       meso: mesoGain ? mesoGain.toLocaleString("ko-KR") : "",
       potion: potion ? potion.toLocaleString("ko-KR") : "",
@@ -1002,16 +1132,19 @@ export async function render(root) {
     if (!hunts.length) huntList.innerHTML = `<p class="hu-empty">불러오는 중입니다.</p>`;
     const supabase = await getSupabase();
     let [huntResult, firstCharacters, accountResult, jobResult] = await Promise.all([
-      supabase.from("hunts").select(measuredReady ? measuredColumns : huntColumns).order("created_at", { ascending: false }),
+      supabase.from("hunts").select(huntSelect()).order("created_at", { ascending: false }),
       supabase.from("characters").select("id, account_id, name, job, level, exp"),
       supabase.from("accounts").select("id, name").order("name"),
       supabase.from("jobs").select("id, family, name, color, color_dark, sort_order").order("sort_order"),
       loadMainCharacter(),
     ]);
-    // sql/066 실행 전이면 실측 칸을 빼고 다시 읽는다.
-    if (huntResult.error && measuredReady && /measured_seconds|exp_gain|meso_gain/i.test(`${huntResult.error.message || ""}`)) {
-      measuredReady = false;
-      huntResult = await supabase.from("hunts").select(huntColumns).order("created_at", { ascending: false });
+    // sql/066·122 실행 전이면 없는 칸을 빼고 다시 읽는다.
+    for (let retry = 0; retry < 2 && huntResult.error; retry += 1) {
+      const message = `${huntResult.error.message || ""}`;
+      if (mapReady && /map_id/i.test(message)) mapReady = false;
+      else if (measuredReady && /measured_seconds|exp_gain|meso_gain/i.test(message)) measuredReady = false;
+      else break;
+      huntResult = await supabase.from("hunts").select(huntSelect()).order("created_at", { ascending: false });
     }
     // sql/029 실행 전이면 exp 칸을 빼고 캐릭터를 읽는다.
     const characterResult = firstCharacters.error && /\bexp\b/i.test(`${firstCharacters.error.message || ""}`)
@@ -1058,12 +1191,47 @@ export async function render(root) {
     const timerField = event.target.closest("[data-timer-field]");
     if (timerField) {
       timer = { ...timer, [timerField.dataset.timerField]: timerField.value };
+      if (timerField.matches("[data-map-input]")) {
+        timer.mapId = null;
+        mapActive = 0;
+        paintMapList();
+      }
       saveTimer();
       const gainBox = timerField.closest("[data-gain]");
       if (gainBox) paintGain(gainBox.dataset.gain);
     }
     if (timerField?.closest("[data-gain]")) paintPreview();
     if (event.target.closest("[data-hunt-search], [data-hunt-min], [data-hunt-max]")) paintHunts();
+  });
+
+  mountMapRegionIcons(root);
+  root.addEventListener("focusin", (event) => {
+    if (!event.target.matches?.("[data-map-input]")) return;
+    loadMapNames().catch(() => {});
+    paintMapList({ typing: false });
+  });
+  root.addEventListener("focusout", (event) => {
+    if (!event.target.matches?.("[data-map-input]")) return;
+    // 후보를 누르는 중이면 닫지 않는다(누르기는 mousedown 에서 막음).
+    setTimeout(() => { if (root.isConnected && document.activeElement !== mapInput()) closeMapList(); }, 0);
+  });
+  root.addEventListener("mousedown", (event) => {
+    if (event.target.closest("[data-map-option]")) event.preventDefault();
+  });
+  root.addEventListener("keydown", (event) => {
+    if (!event.target.matches?.("[data-map-input]")) return;
+    if (event.key === "Escape" && mapMatches.length) { event.preventDefault(); closeMapList(); return; }
+    if ((event.key === "ArrowDown" || event.key === "ArrowUp") && mapMatches.length) {
+      event.preventDefault();
+      mapActive = (mapActive + (event.key === "ArrowDown" ? 1 : -1) + mapMatches.length) % mapMatches.length;
+      paintMapList();
+      root.querySelector(`#hu-map-opt-${mapActive}`)?.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    if (event.key === "Enter" && mapMatches.length && event.isComposing !== true) {
+      event.preventDefault();
+      pickMap(mapMatches[mapActive].map.source_id);
+    }
   });
 
   root.addEventListener("change", (event) => {
@@ -1079,6 +1247,9 @@ export async function render(root) {
   });
 
   root.addEventListener("click", async (event) => {
+    const mapOption = event.target.closest("[data-map-option]");
+    if (mapOption) { pickMap(mapOption.dataset.mapOption); return; }
+    if (event.target.closest("[data-map-clear]")) { clearMap(); return; }
     const measured = event.target.closest("[data-measured-minutes]");
     if (measured) setMeasuredTime(measured.dataset.measuredMinutes, "");
     if (event.target.closest("[data-cancel-edit]")) cancelEdit();
