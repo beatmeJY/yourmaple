@@ -1,4 +1,4 @@
-import { monsterCombatFacts, neededMonsterAccuracy } from "../monster-details.js";
+import { accuracyPerLevel, monsterCombatFacts, neededMonsterAccuracy } from "../monster-details.js";
 import { formatExpPerHp, sortMonsterRows } from "../monster-view.js";
 import { catalogRpc, monsterDrops, clearCatalogCache } from "../catalog-api.js";
 import { catalogImage, catalogMonsterImage, chaosBadge, isChaosMonster, mountCatalogImageFallback } from "../catalog-image.js";
@@ -283,7 +283,7 @@ export function render(root) {
     const level = parseBound(accLevel);
     const mine = Number(String(accMine).replaceAll(",", ""));
     const note = box.querySelector("[data-acc-note]");
-    note.textContent = `기준 필요 명중 ${row.required_accuracy == null ? "미제공" : formatCount(row.required_accuracy)} · ${row.accuracy_per_level == null ? "낮은 레벨의 증가량은 미제공입니다." : `레벨이 낮으면 1레벨마다 ${formatCount(row.accuracy_per_level)}씩 더 필요합니다.`}`;
+    note.textContent = `기준 필요 명중 ${row.required_accuracy == null ? "미제공" : formatCount(row.required_accuracy)} · ${accuracyPerLevel(row) == null ? "낮은 레벨의 증가량은 미제공입니다." : `레벨이 낮으면 1레벨마다 ${formatCount(Math.round(accuracyPerLevel(row) * 1000) / 1000)}씩 더 필요합니다.`}`;
     const need = level.error || level.value == null ? null : neededAccuracy(row, level.value);
     if (need == null) {
       badge.textContent = "";
