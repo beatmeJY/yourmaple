@@ -1,4 +1,4 @@
-import { accuracyPerLevel, monsterCombatFacts, neededMonsterAccuracy } from "../monster-details.js";
+import { monsterCombatFacts, neededMonsterAccuracy } from "../monster-details.js";
 import { formatExpPerHp, sortMonsterRows } from "../monster-view.js";
 import { catalogRpc, monsterDrops, clearCatalogCache } from "../catalog-api.js";
 import { catalogImage, catalogMonsterImage, chaosBadge, isChaosMonster, mountCatalogImageFallback } from "../catalog-image.js";
@@ -53,24 +53,6 @@ function firstElement(row) {
   return readElementTokens(row.weak_elements).names[0] || "";
 }
 
-const ACCURACY_KEY = "maple-note-accuracy";
-
-function readAccuracy() {
-  try {
-    return localStorage.getItem(ACCURACY_KEY) || "";
-  } catch {
-    return "";
-  }
-}
-
-function writeAccuracy(value) {
-  try {
-    localStorage.setItem(ACCURACY_KEY, value);
-  } catch {
-    // 저장이 막혀도 이번 방문 동안은 계산한다.
-  }
-}
-
 function selectedElements(page, group) {
   return [...page.querySelectorAll(`[data-element-group="${group}"][aria-pressed="true"]`)].map((button) => button.dataset.element);
 }
@@ -122,8 +104,6 @@ export function render(root) {
   let sortMode = "level";
   let selectedId = "";
   let allRows = [];
-  let accLevel = "";
-  let accMine = readAccuracy();
   let detailLoadId = 0;
   const dropsCache = new Map();
   // 변경 이력·수정은 도감 관리자만(2026-11-16 사용자 요청, DB 는 sql/069 가 막는다). 화면마다 한 번만 묻는다.
@@ -200,18 +180,8 @@ export function render(root) {
       <section class="mo-combat"><h3>전투 정보</h3><div data-monster-combat><p class="mo-muted">상세 수치를 불러오는 중입니다.</p></div></section>
       <section class="mo-maps" data-monster-maps hidden><h3>나오는 맵</h3><div data-monster-map-list></div></section>
       <div class="mo-d-tags">${tags || `<span class="mo-tag is-resist">속성 없음</span>`}</div>
-      <div class="mo-accbox" data-accbox>
-        <div class="mo-acc-head"><span>명중 계산</span><span class="mo-acc-badge" data-acc-badge></span></div>
-        <div class="mo-acc-inputs">
-          <label class="mo-well"><span>내 레벨</span><input data-acc-level inputmode="numeric" value="${escapeHtml(accLevel)}" placeholder="레벨" /></label>
-          <label class="mo-well"><span>내 명중률</span><input data-acc-mine inputmode="decimal" value="${escapeHtml(accMine)}" placeholder="명중" /></label>
-        </div>
-        <div class="mo-acc-out" data-acc-out></div>
-        <p class="mo-muted" data-acc-note></p>
-      </div>
 `;
     if (dropsBox) dropsBox.innerHTML = `<div class="mo-drops-head"><h3>드랍 아이템</h3></div><p class="mo-muted">${escapeHtml(row.name)} 드랍 정보를 불러오는 중입니다.</p>`;
-    paintAccuracy();
     void catalogRpc("catalog_monster_detail", { p_id: row.id }).then(result => {
       if (request !== detailLoadId || !root.isConnected || selectedId !== row.id) return;
       const facts = box.querySelector("[data-monster-combat]");
@@ -220,8 +190,8 @@ export function render(root) {
         return;
       }
       Object.assign(row, result.data.monster);
-      facts.innerHTML = monsterCombatFacts(row);
-      paintAccuracy();
+      facts.innerHTML = monsterCombatFacts(row, myLevel);
+      facts.dataset.loaded = row.id;
     });
     // 나오는 맵(sql/076). 맵 정보가 아직 없으면(SQL 실행 전·연결 없음)·맵 메뉴가 관리자 전용일 때 관리자가 아니면 칸을 숨긴다.
     if (!isHiddenRoute("maps")) void catalogRpc("catalog_monster_maps", { p_monster_id: row.id }).then(result => {
@@ -274,32 +244,12 @@ export function render(root) {
     });
   }
 
+  // 내 레벨이 바뀌면 고른 몬스터의 필요 명중 칸만 다시 그린다(전투 정보를 다 불러온 뒤에만).
   function paintAccuracy() {
-    const box = root.querySelector("[data-accbox]");
+    const facts = root.querySelector("[data-monster-combat]");
     const row = allRows.find((item) => item.id === selectedId);
-    if (!box || !row) return;
-    const badge = box.querySelector("[data-acc-badge]");
-    const out = box.querySelector("[data-acc-out]");
-    const level = parseBound(accLevel);
-    const mine = Number(String(accMine).replaceAll(",", ""));
-    const note = box.querySelector("[data-acc-note]");
-    note.textContent = `기준 필요 명중 ${row.required_accuracy == null ? "미제공" : formatCount(row.required_accuracy)} · ${accuracyPerLevel(row) == null ? "낮은 레벨의 증가량은 미제공입니다." : `레벨이 낮으면 1레벨마다 ${formatCount(Math.round(accuracyPerLevel(row) * 1000) / 1000)}씩 더 필요합니다.`}`;
-    const need = level.error || level.value == null ? null : neededAccuracy(row, level.value);
-    if (need == null) {
-      badge.textContent = "";
-      badge.className = "mo-acc-badge";
-      out.innerHTML = `<span class="mo-muted">${row.required_accuracy == null ? "필요 명중 자료가 없습니다." : level.value == null ? "내 레벨을 적으면 필요 명중을 계산해요." : "현재 레벨의 필요 명중을 계산할 자료가 없습니다."}</span>`;
-      return;
-    }
-    const hasMine = String(accMine).trim() !== "" && Number.isFinite(mine);
-    const ok = hasMine && mine >= need;
-    badge.textContent = !hasMine ? "" : ok ? "100% 명중" : "빗나갈 수 있어요";
-    badge.className = `mo-acc-badge${!hasMine ? "" : ok ? " is-ok" : " is-low"}`;
-    const scale = Math.max(need, hasMine ? mine : 0) * 1.15 || 1;
-    const diff = hasMine ? Math.round((mine - need) * 10) / 10 : null;
-    out.innerHTML = `
-      <span class="mo-acc-line"><span>필요 명중 <strong>${num(need)}</strong></span><span>${diff == null ? "내 명중률을 적어 주세요" : diff >= 0 ? `${formatCount(diff)} 여유` : `${formatCount(-diff)} 부족`}</span></span>
-      <span class="mo-acc-bar${ok ? " is-ok" : ""}"><i style="width:${hasMine ? Math.min(100, (mine / scale) * 100) : 0}%"></i><b style="left:${(need / scale) * 100}%"></b></span>`;
+    if (!facts || !row || facts.dataset.loaded !== row.id) return;
+    facts.innerHTML = monsterCombatFacts(row, myLevel);
   }
 
   return renderRecords(root, {
@@ -332,7 +282,8 @@ export function render(root) {
     filterClass: "mo-filters",
     levelFilters: `
       <label class="field mo-drop"><span>드랍템</span><input data-drop-search placeholder="드랍템으로 찾기" /></label>
-      <label class="field mo-my"><span>내 레벨 <small class="field-note">레범몬</small></span><input data-my-level inputmode="numeric" placeholder="예: 52" /></label>
+      <label class="field mo-my"><span>내 레벨</span><input data-my-level inputmode="numeric" placeholder="내 레벨" /></label>
+      <label class="mo-range-toggle" title="내 레벨에 맞는 레벨 범위 몬스터만 보기"><input type="checkbox" data-level-range-on /><span>레범몬만</span></label>
       <div class="mo-els"><span>약점</span>${elementToggles("weak")}<i aria-hidden="true"></i><span>반감</span>${elementToggles("resist")}</div>
       <button class="mo-ghost" type="button" data-reset-search>초기화</button>
     `,
@@ -386,7 +337,8 @@ export function render(root) {
         return parsed;
       }
       myLevel = parsed.value;
-      if (myLevel == null) {
+      paintAccuracy();
+      if (myLevel == null || !page.querySelector("[data-level-range-on]")?.checked) {
         if (note) {
           note.hidden = true;
           note.textContent = "";
@@ -445,17 +397,18 @@ export function render(root) {
     fields: [],
     bind({ root: page, reload, showStatus, repaint }) {
       repaintList = repaint;
-      // 처음 내 레벨은 대표 캐릭터 레벨(명중 계산 칸). 필터의 "내 레벨"을 적으면 그 값을 따른다.
+      // 처음 내 레벨은 대표 캐릭터 레벨. 비어 있을 때만 채우고, 레범몬 체크는 그대로 꺼 둔다.
       loadMainCharacter().then((state) => {
-        if (accLevel) return;
+        const input = page.querySelector("[data-my-level]");
         const main = state.characters.find((item) => item.id === mainCharacterId());
-        if (main?.level) {
-          accLevel = String(main.level);
-          const input = page.querySelector("[data-acc-level]");
-          if (input && !input.value) input.value = accLevel;
-          paintAccuracy();
-        }
+        if (!input || input.value || !main?.level || !root.isConnected) return;
+        input.value = String(main.level);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
       });
+      // 초기화는 레범몬 체크도 끈다(입력칸 값 지우기는 공통 화면이 한다).
+      page.addEventListener("click", (event) => {
+        if (event.target.closest("[data-reset-search]")) { const box = page.querySelector("[data-level-range-on]"); if (box) box.checked = false; }
+      }, true);
 
       // 그림 점검은 도감 관리자에게만 보인다(sql/070).
       reviewer ??= canReviewCatalog();
@@ -491,26 +444,6 @@ export function render(root) {
         }
       });
 
-      page.addEventListener("input", (event) => {
-        if (event.target.matches("[data-my-level]")) {
-          const value = event.target.value.trim();
-          if (value) {
-            accLevel = value;
-            const input = page.querySelector("[data-acc-level]");
-            if (input) input.value = value;
-            paintAccuracy();
-          }
-        }
-        if (event.target.matches("[data-acc-level]")) {
-          accLevel = event.target.value;
-          paintAccuracy();
-        }
-        if (event.target.matches("[data-acc-mine]")) {
-          accMine = event.target.value;
-          writeAccuracy(accMine);
-          paintAccuracy();
-        }
-      });
 
     },
   });

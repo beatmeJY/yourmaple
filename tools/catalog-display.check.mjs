@@ -34,6 +34,9 @@ assert.equal(isChaosMonster('카오스혼테일'), false);
 assert.equal(isBlankImage({naturalWidth:4,naturalHeight:4}), true);
 assert.equal(isBlankImage({naturalWidth:4,naturalHeight:40}), false);
 assert.equal(isBlankImage({naturalWidth:96,naturalHeight:80}), false);
+assert.equal(isBlankImage({naturalWidth:1,naturalHeight:88}), true, '진진처럼 1px 띠는 빈 그림');
+assert.equal(isBlankImage({naturalWidth:88,naturalHeight:2}), true);
+assert.equal(isBlankImage({naturalWidth:3,naturalHeight:40}), false, '가는 그림은 그대로');
 assert(!catalogMonsterImage({source_id:'8810018',name:'혼테일',image_url:'javascript:alert(1)'}).includes('javascript:'));
 console.log('원본 이미지 우선·보스 ID/이름 일치 시 기존 공용 그림·미확인 몬스터 대체 금지 통과');
 

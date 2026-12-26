@@ -9,8 +9,10 @@ export function catalogImage(url, className = "", size = 64) {
 }
 
 // 불러왔지만 가로·세로가 8px 이하인 그림은 빈 그림으로 본다(2026-11-16: 혼테일 stand 가 4×4 빈 GIF 라 "뜬 것"으로 멈췄다).
+// 한 변이 2px 이하인 띠도 빈 그림이다(2026-12-26: NPC 진진 2091008 의 stand·icon 이 1×88 빈 그림).
 export function isBlankImage(image) {
-  return image.naturalWidth <= 8 && image.naturalHeight <= 8;
+  const w = image.naturalWidth, h = image.naturalHeight;
+  return (w <= 8 && h <= 8) || w <= 2 || h <= 2;
 }
 
 const mounted = new WeakSet();

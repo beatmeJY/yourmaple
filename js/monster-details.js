@@ -20,10 +20,22 @@ export function neededMonsterAccuracy(row, myLevel) {
   return Math.ceil(Math.round(raw * 1e6) / 1e6);
 }
 
-export function monsterCombatFacts(row) {
+// 필요 명중 칸: 왼쪽은 몬스터 기준 레벨 값, 점선 오른쪽은 내 레벨 기준 값(2026-12-26 사용자 요청: 레벨만 넣으면 필요 명중만 보여 줌).
+function accuracyCell(row, myLevel) {
   const reference = row.accuracy_reference_level ?? row.level;
-  const fields = [[`${reference == null ? "기준 레벨 미제공" : `Lv.${reference}`} 필요 명중`, row.required_accuracy], ["MP", row.mp],
+  const base = row.required_accuracy == null ? `<span class="mo-muted">미제공</span>` : escapeHtml(formatCount(row.required_accuracy));
+  const need = neededMonsterAccuracy(row, myLevel);
+  const per = accuracyPerLevel(row);
+  const mine = myLevel == null
+    ? `<dt>내 레벨 필요 명중</dt><dd class="mo-muted">내 레벨을 적어 주세요</dd>`
+    : `<dt>Lv.${escapeHtml(String(myLevel))} 필요 명중</dt><dd data-my-accuracy>${need == null ? `<span class="mo-muted">미제공</span>` : escapeHtml(formatCount(need))}</dd>`;
+  const hint = !per || row.required_accuracy == null ? "" : `<small class="mo-acc-per">레벨이 낮으면 1레벨마다 +${escapeHtml(formatCount(Math.round(per * 1000) / 1000))}</small>`;
+  return `<div class="mo-acc-cell"><div><dt>${reference == null ? "기준 레벨 미제공" : `Lv.${escapeHtml(String(reference))}`} 필요 명중</dt><dd>${base}</dd>${hint}</div><div class="mo-acc-mine">${mine}</div></div>`;
+}
+
+export function monsterCombatFacts(row, myLevel = null) {
+  const fields = [["MP", row.mp],
     ["물리 공격력", row.physical_attack], ["마법 공격력", row.magic_attack], ["물리 방어력", row.physical_defense], ["마법 방어력", row.magic_defense],
     ["이동속도", row.movement_speed], ["넉백 기준 피해량", row.knockback_damage], ["메소", row.meso_value]];
-  return `<dl class="mo-combat-grid">${fields.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${value == null ? `<span class="mo-muted">미제공</span>` : escapeHtml(formatCount(value))}</dd></div>`).join("")}</dl>`;
+  return `<dl class="mo-combat-grid">${accuracyCell(row, myLevel)}${fields.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${value == null ? `<span class="mo-muted">미제공</span>` : escapeHtml(formatCount(value))}</dd></div>`).join("")}</dl>`;
 }

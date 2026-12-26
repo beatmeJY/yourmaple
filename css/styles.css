@@ -20048,3 +20048,20 @@ body.is-hw-dragging, body.is-hw-dragging * { cursor: grabbing !important; user-s
 }
 /* 길찾기 출발·도착 후보: 줄임말로 맞은 글자 강조(2026-12-18) */
 .map-path-match-copy b mark { background: none; color: oklch(0.88 0.15 150); font-weight: 900; }
+/* 몬스터 도감 내 레벨 하나 + 레범몬 체크(2026-12-26), 전투 정보 필요 명중 기준 | 내 레벨 */
+.mo-page .mo-filters .mo-range-toggle { position: relative; display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 14px 0 12px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.05); color: #cfc8e2; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: var(--cur-hand); user-select: none; transition: background 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s; }
+.mo-page .mo-filters .mo-range-toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
+.mo-range-toggle span::before { content: ""; display: inline-block; width: 15px; height: 15px; margin-right: 7px; vertical-align: -3px; border-radius: 5px; border: 1.5px solid rgba(255, 255, 255, 0.35); background: rgba(0, 0, 0, 0.25); transition: background 0.2s, border-color 0.2s, transform 0.25s var(--spring); }
+.mo-page .mo-filters .mo-range-toggle:hover { border-color: color-mix(in srgb, var(--gold) 45%, transparent); color: #f3effb; }
+.mo-page .mo-filters .mo-range-toggle:has(input:checked) { border-color: color-mix(in srgb, var(--gold) 60%, transparent); background: color-mix(in srgb, var(--gold) 14%, transparent); color: var(--gold); box-shadow: 0 0 14px color-mix(in srgb, var(--gold) 22%, transparent); }
+.mo-range-toggle:has(input:checked) span::before { border-color: var(--gold); background: var(--gold) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%231a1426' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px no-repeat; transform: scale(1.08); }
+.mo-range-toggle:has(input:focus-visible) { outline: 2px solid var(--gold); outline-offset: 2px; }
+.mo-combat-grid > .mo-acc-cell { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 0; }
+.mo-acc-cell > div { padding: 10px 12px; min-width: 0; }
+.mo-acc-cell > .mo-acc-mine { border-left: 1.5px dashed color-mix(in srgb, var(--gold) 40%, transparent); }
+.mo-combat-grid .mo-acc-mine dd { font-size: 20px; font-weight: 900; text-shadow: 0 0 12px color-mix(in srgb, var(--gold) 45%, transparent); animation: mo-acc-pop 0.45s var(--spring); }
+.mo-combat-grid .mo-acc-mine dd.mo-muted { font-size: 13px; font-weight: 700; color: var(--muted); text-shadow: none; animation: none; }
+.mo-acc-per { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; }
+@keyframes mo-acc-pop { from { opacity: 0.2; transform: translateY(4px) scale(0.92); } to { opacity: 1; transform: none; } }
+@media (max-width: 560px) { .mo-page .mo-filters .mo-range-toggle { flex: 1 1 40%; justify-content: center; } }
+@media (prefers-reduced-motion: reduce) { .mo-combat-grid .mo-acc-mine dd { animation: none; } .mo-range-toggle span::before { transition: none; } }
