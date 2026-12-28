@@ -245,6 +245,17 @@ export function render(root) {
   }
 
   // 내 레벨이 바뀌면 고른 몬스터의 필요 명중 칸만 다시 그린다(전투 정보를 다 불러온 뒤에만).
+  // 내 레벨 칸 모양: 비었으면 금색 점선·안내, 채우면 레범몬 범위를 체크 옆에 보여 준다.
+  function paintMyBox(page) {
+    const box = page.querySelector("[data-my-box]");
+    if (!box) return;
+    box.classList.toggle("is-empty", myLevel == null);
+    const chip = box.querySelector("[data-range-chip]");
+    if (chip) chip.textContent = myLevel == null ? "" : rangeLabel(monsterRange(myLevel)).replace("레벨", "");
+    const hint = box.querySelector("[data-my-hint]");
+    if (hint) hint.textContent = myLevel == null ? "넣으면 몬스터마다 필요 명중이 나와요" : `Lv.${myLevel} 기준 필요 명중을 보여 줘요`;
+  }
+
   function paintAccuracy() {
     const facts = root.querySelector("[data-monster-combat]");
     const row = allRows.find((item) => item.id === selectedId);
@@ -282,8 +293,16 @@ export function render(root) {
     filterClass: "mo-filters",
     levelFilters: `
       <label class="field mo-drop"><span>드랍템</span><input data-drop-search placeholder="드랍템으로 찾기" /></label>
-      <label class="field mo-my"><span>내 레벨</span><input data-my-level inputmode="numeric" placeholder="내 레벨" /></label>
-      <label class="mo-range-toggle" title="내 레벨에 맞는 레벨 범위 몬스터만 보기"><input type="checkbox" data-level-range-on /><span>레범몬만</span></label>
+      <div class="mo-me is-empty" data-my-box>
+        <label class="mo-me-field">
+          <span class="mo-me-tag"><i aria-hidden="true">◎</i>내 레벨</span>
+          <span class="mo-me-lv" aria-hidden="true">Lv.</span>
+          <input data-my-level inputmode="numeric" maxlength="3" placeholder="예) 80" aria-describedby="mo-me-hint" />
+        </label>
+        <span class="mo-me-steps"><button type="button" data-my-step="-1" aria-label="내 레벨 1 낮추기">−</button><button type="button" data-my-step="1" aria-label="내 레벨 1 올리기">+</button></span>
+        <label class="mo-range-toggle" title="내 레벨에 맞는 레벨 범위 몬스터만 보기"><input type="checkbox" data-level-range-on /><span>레범몬만<small data-range-chip></small></span></label>
+        <small class="mo-me-hint" id="mo-me-hint" data-my-hint>넣으면 몬스터마다 필요 명중이 나와요</small>
+      </div>
       <div class="mo-els"><span>약점</span>${elementToggles("weak")}<i aria-hidden="true"></i><span>반감</span>${elementToggles("resist")}</div>
       <button class="mo-ghost" type="button" data-reset-search>초기화</button>
     `,
@@ -330,6 +349,7 @@ export function render(root) {
       const parsed = parseBound(page.querySelector("[data-my-level]").value);
       if (parsed.error) {
         myLevel = null;
+        paintMyBox(page);
         if (note) {
           note.hidden = false;
           note.textContent = parsed.error;
@@ -338,6 +358,7 @@ export function render(root) {
       }
       myLevel = parsed.value;
       paintAccuracy();
+      paintMyBox(page);
       if (myLevel == null || !page.querySelector("[data-level-range-on]")?.checked) {
         if (note) {
           note.hidden = true;
@@ -409,6 +430,25 @@ export function render(root) {
       page.addEventListener("click", (event) => {
         if (event.target.closest("[data-reset-search]")) { const box = page.querySelector("[data-level-range-on]"); if (box) box.checked = false; }
       }, true);
+      // − / + 로 한 칸씩, 상세의 "내 레벨을 적어 주세요"를 누르면 내 레벨 칸으로 데려가 반짝인다.
+      page.addEventListener("click", (event) => {
+        const input = page.querySelector("[data-my-level]");
+        if (!input) return;
+        const step = event.target.closest("[data-my-step]");
+        if (step) {
+          const now = /^\d+$/.test(input.value.trim()) ? Number(input.value.trim()) : 0;
+          const next = Math.min(200, Math.max(1, (now || (Number(step.dataset.myStep) > 0 ? 0 : 2)) + Number(step.dataset.myStep)));
+          input.value = String(next);
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          return;
+        }
+        if (event.target.closest("[data-focus-my-level]")) {
+          const box = page.querySelector("[data-my-box]");
+          box?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+          input.focus({ preventScroll: true });
+          box?.classList.remove("is-called"); void box?.offsetWidth; box?.classList.add("is-called");
+        }
+      });
 
       // 그림 점검은 도감 관리자에게만 보인다(sql/070).
       reviewer ??= canReviewCatalog();

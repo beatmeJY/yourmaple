@@ -19,6 +19,6 @@ const html=monsterCombatFacts({level:10,required_accuracy:0,mp:0,physical_attack
 assert(html.includes('Lv.10 필요 명중'));assert(html.includes('<dd>0</dd>'));assert(html.includes('-65'));assert(html.includes('7.5'));assert(html.includes('미제공'));assert(!html.includes('source_data'));
 const mine=monsterCombatFacts({level:42,required_accuracy:43.992,mp:1},40);
 assert(mine.includes('Lv.42 필요 명중'));assert(mine.includes('Lv.40 필요 명중'));assert(mine.includes('<dd data-my-accuracy>48</dd>'));assert(mine.includes('1레벨마다 +1.6'));
-assert(monsterCombatFacts({level:42,required_accuracy:43.992}).includes('내 레벨을 적어 주세요'));
+assert(monsterCombatFacts({level:42,required_accuracy:43.992}).includes('data-focus-my-level'));
 assert(monsterCombatFacts({level:42,required_accuracy:null},40).includes('<dd data-my-accuracy><span class="mo-muted">미제공</span>'));
 console.log('몬스터 전투정보0/음수/소수/미제공·옛 명중 공식 레벨 차이·기준레벨 적용 통과');
