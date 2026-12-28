@@ -35,13 +35,53 @@ export const RAIDS = [
 
 // 공식 이벤트: https://maple.land/board/events/o2n8rme35zch7jvkc26dv3qn
 const CHRISTMAS_2026_END = Date.parse("2027-01-07T00:00:00+09:00");
+const CHRISTMAS_2026 = { event: "크리스마스", until: CHRISTMAS_2026_END, endLabel: "2027.01.07 00:00" };
 const CHRISTMAS_2026_TASKS = [
   { key: "christmas-2026-soda", img: "img/christmas-2026/soda.png", name: "특제 소다", short: "소다", kind: "dailyKst", minLevel: 30, glyph: "🥤", hue: 165, sub: "산타 카밀라의 특제 소다 만들기 · Lv.30 이상 · 매일 1회 (한국 시간)" },
   { key: "christmas-2026-shoulder", img: "img/christmas-2026/shoulder.png", name: "크리스마스 견장", short: "견장", kind: "after2h", minLevel: 13, maxLevel: 200, glyph: "🎄", hue: 150, sub: "클리프의 부탁 · Lv.13~200 · 2시간마다" },
   { key: "christmas-2026-scroll", img: "img/christmas-2026/scroll.png", name: "크리스마스 견장 전용 혼돈의 주문서 60%", short: "견장 혼줌60%", kind: "after30m", minLevel: 13, maxLevel: 200, glyph: "📜", hue: 38, sub: "토르는 어디에? · Lv.13~200 · 30분마다" },
+].map((task) => ({ ...task, ...CHRISTMAS_2026 }));
+
+// 황금사원 미니던전(공식 이벤트: https://maple.land/board/events/agphah8s33r2bfm0aqdsnk9w).
+// 골든 티켓을 하루 2장 받는다(사용자 확인 2026-12-28): 관광객 유치는 캐릭터마다 하루 1회,
+// 조각 10개로 바꾸는 재활용 티켓은 계정마다 하루 1회. 티켓은 받은 뒤 12시간이 지나면 사라진다.
+// 게임의 하루 초기화 시각은 공지에 없어 한국 시간 자정으로 둔다. 숙제표는 티켓을 "받은 것"을 체크한다.
+export const GOLDEN_TICKET_MS = 12 * 3_600_000;
+const GOLDEN_TEMPLE_START = Date.parse("2026-12-24T00:00:00+09:00"); // 12/24 점검 뒤 시작
+const GOLDEN_TEMPLE_END = Date.parse("2027-02-01T00:00:00+09:00");
+const GOLDEN_TEMPLE_TASKS = [
+  {
+    key: "golden-temple", name: "황금사원", kind: "dailyKst", minLevel: 15, glyph: "🎫", hue: 45, ticketMs: GOLDEN_TICKET_MS,
+    event: "황금사원", from: GOLDEN_TEMPLE_START, until: GOLDEN_TEMPLE_END, endLabel: "2027.02.01 00:00",
+    sub: "골든 티켓 받기 · Lv.15 이상 · 하루 2장 · 티켓은 12시간 뒤 사라짐",
+    modes: [
+      { key: "golden-temple-tour", label: "관광객 유치", short: "황금 유치", rule: "캐릭터마다 하루 1회" },
+      { key: "golden-temple-recycle", label: "재활용 티켓", short: "황금 재활용", rule: "계정마다 하루 1회 · 조각 10개", scope: "account" },
+    ],
+  },
 ];
+
+/** 지금 진행 중인 기간 한정 숙제. 끝난 이벤트는 표에서만 빠지고 체크 기록은 남는다. */
 export function seasonalHomework(now = Date.now()) {
-  return now < CHRISTMAS_2026_END ? CHRISTMAS_2026_TASKS : [];
+  return [...CHRISTMAS_2026_TASKS, ...GOLDEN_TEMPLE_TASKS].filter((task) => (task.from == null || now >= task.from) && now < task.until);
+}
+
+/**
+ * 계정마다 하루 1회인 칸(황금사원 재활용 티켓): 같은 계정의 다른 캐릭터가 이번 주기에 이미 받았는가.
+ * siblings: [{ id, checkedAt }] — 같은 계정의 다른 캐릭터들. 받은 캐릭터가 있으면 { id, done, next }, 없으면 null.
+ */
+export function accountTaken(kind, siblings, now) {
+  for (const sibling of siblings) {
+    const state = homeworkState(kind, sibling.checkedAt ?? null, now);
+    if (state.done) return { id: sibling.id, ...state };
+  }
+  return null;
+}
+
+/** 받은 티켓이 사라지기까지 남은 ms. 이미 사라졌거나 받은 기록이 없으면 0. */
+export function ticketLeft(checkedAt, now, ticketMs = GOLDEN_TICKET_MS) {
+  const at = toMillis(checkedAt);
+  return at == null ? 0 : Math.max(0, at + ticketMs - now);
 }
 
 /** 레벨 제한은 숙제표·캐릭터 카드에서 함께 사용합니다. job: 직업 이름(만렙이 다른 직업, 예: 시그너스 120). */

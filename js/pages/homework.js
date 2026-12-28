@@ -4,7 +4,7 @@ import { attachFaceUrls, faceMarkup, missingFaceColumn } from "../character-face
 import { translateDbError } from "../db-error.js";
 import { BURST_COLORS, burstAt, celebrate, enterBoss, sfx } from "../effects.js";
 import { compareName, escapeHtml, formatCount } from "../format.js";
-import { DOJO_DAILY_GOAL, DOJO_RESET_POINTS, homeworkJobBlocked, homeworkLevelAllowed, RAIDS, RESET_KINDS, availableDay, periodMs, availableLabel, availableTime, clockRemain, dojoProgress, homeworkState, nextMidnight, resetDojoTotal, seasonalHomework, shortRemain } from "../homework-calc.js";
+import { DOJO_DAILY_GOAL, DOJO_RESET_POINTS, accountTaken, homeworkJobBlocked, homeworkLevelAllowed, RAIDS, RESET_KINDS, availableDay, periodMs, availableLabel, availableTime, clockRemain, dojoProgress, homeworkState, nextMidnight, resetDojoTotal, seasonalHomework, shortRemain, ticketLeft } from "../homework-calc.js";
 import { asBig } from "../hunt-calc.js";
 import { jobRecord, maxLevelOf } from "../job-label.js";
 import { levelExpSeed } from "../level-exp-seed.js";
@@ -38,7 +38,7 @@ const BASE_COLUMNS = "id, name, level, exp, job, account_id, accounts(name), job
 const TABS = [
   { id: "all", label: "전체" },
   { id: "daily", label: "매일 00시" },
-  { id: "seasonal", label: "🎄 크리스마스 이벤트" },
+  { id: "seasonal", label: "🎉 이벤트" },
   { id: "after6h", label: "6시간" },
   { id: "after24h", label: "24시간" },
   { id: "after7d", label: "7일" },
@@ -160,7 +160,7 @@ export async function render(root) {
         <button type="button" class="hw-alarm-open" data-alarm-open aria-haspopup="dialog"></button>
         <button type="button" class="hw-add-open" data-add-open>+ 숙제 추가</button>
       </div>
-      <aside class="hw-event-note ym-glass" data-seasonal-note hidden><span class="ym-chip">CHRISTMAS · 2027.01.07 00:00 KST 종료</span><p>완료 체크부터 타이머를 셉니다. 소다는 한국 시간 자정에 다시 열려요. 게임의 소다 초기화 시각과 견장·주문서의 수락/완료 기준은 아직 확인 중입니다.</p></aside>
+      <aside class="hw-event-note ym-glass" data-seasonal-note hidden><span class="hw-event-chips" data-seasonal-chips></span><p>기간 한정 숙제예요. 완료 체크부터 타이머를 셉니다. 하루 1회 숙제는 한국 시간 자정에 다시 열려요. 게임의 초기화 시각과 수락/완료 기준은 아직 확인 중입니다. 황금사원은 골든 티켓을 받은 것을 체크하고, 재활용 티켓은 계정마다 하루 1회예요.</p></aside>
       <div class="hw-hidden" data-hidden-list hidden></div>
       <form class="hw-add" data-add-form hidden>
         <span class="hw-add-title">숙제 추가</span>
@@ -272,6 +272,12 @@ export async function render(root) {
     return [...seasonalHomework(now).map((task) => ({ ...task, seasonal: true, needsTable: true, note: task.kind === "dailyKst" ? "사이트 기준: KST 자정 · 게임 초기화 시각 확인 중" : "사이트 기준: 완료 체크부터 · 게임 수락/완료 기준 확인 중" })), ...builtIn, ...custom];
   }
 
+  // 같은 계정의 캐릭터(계정이 없으면 자기 혼자). 황금사원 재활용 티켓처럼 계정마다 하루 1회인 칸에 쓴다.
+  function accountMates(character) {
+    if (!character.account_id) return [];
+    return characters.filter((item) => item.id !== character.id && item.account_id === character.account_id);
+  }
+
   function isEligible(task, character) {
     if (!homeworkLevelAllowed(task, character.level, character.job)) return false;
     // 직업 때문에 못 하는 숙제(크림슨 파퀘의 시그너스·배틀메이지)는 할 일·개수에서 뺀다. 표에는 "참여 불가"로 따로 보인다(blockedPeople).
@@ -286,7 +292,7 @@ export async function render(root) {
     if (!task.modes) return [task];
     return task.modes
       .filter((mode) => !mode.disabled)
-      .map((mode) => ({ key: mode.key, name: task.modes.length > 1 ? `${task.name} ${mode.label}` : task.name, kind: task.kind, needsTable: true, parent: task }));
+      .map((mode) => ({ key: mode.key, name: task.modes.length > 1 ? `${task.name} ${mode.label}` : task.name, kind: task.kind, needsTable: true, parent: task, scope: mode.scope, seasonal: task.seasonal, ticketMs: task.ticketMs }));
   }
 
   function findUnit(key) {
@@ -316,6 +322,11 @@ export async function render(root) {
       return { done: true, next: Math.min(...states.map((item) => item.next)) };
     }
     const state = homeworkState(task.kind, checkedAt(task, character), now);
+    // 계정마다 하루 1회인 칸: 같은 계정 다른 캐릭터가 이번 주기에 받았으면 이 캐릭터도 끝난 것으로 보고 칸을 막는다.
+    if (task.scope === "account" && !state.done) {
+      const taken = accountTaken(task.kind, accountMates(character).map((mate) => ({ id: mate.id, checkedAt: checks.get(`${mate.id}:${task.key}`) ?? null })), now);
+      if (taken) return { done: true, next: taken.next, sharedBy: characters.find((item) => item.id === taken.id) };
+    }
     // 무릉은 오늘 3,500점을 채워도 끝낸 것으로 본다.
     if (task.key === "dojo" && !state.done && (dojoProgress(dojoLog.get(character.id), now).today ?? 0) >= DOJO_DAILY_GOAL) {
       return { done: true, next: nextMidnight(now), byPoints: true };
@@ -378,6 +389,7 @@ export async function render(root) {
   }
 
   function checkCell(task, character, state, now) {
+    if (state.sharedBy) return sharedCell(task, character, state, now);
     const at = checkedAt(task, character);
     const key = `${character.id}:${task.key}`;
     const label = state.done
@@ -386,7 +398,12 @@ export async function render(root) {
     const remain = state.done
       ? `<small class="is-day">${escapeHtml(task.kind === "dailyKst" ? "한국 시간" : availableDay(state.next, now))}</small><small class="is-at">${escapeHtml(task.kind === "dailyKst" ? "00:00" : availableTime(state.next))} 가능</small>`
       : `<small class="is-ready">지금 가능</small>`;
-    const below = state.done
+    const ticket = task.ticketMs && at ? ticketLeft(at, now, task.ticketMs) : 0;
+    const below = task.ticketMs && at && (state.done || ticket > 0)
+      ? ticket > 0
+        ? `<span class="hw-left is-ticket" data-remain="${Date.parse(at) + task.ticketMs}" data-live-remain data-prefix="티켓 " title="받은 골든 티켓이 사라지기까지 남은 시간">티켓 ${clockRemain(ticket)}</span>`
+        : `<span class="hw-left is-ticket is-gone" title="받은 뒤 12시간이 지나 티켓이 사라졌어요">티켓 만료</span>`
+      : state.done
       ? `<span class="hw-left" data-remain="${state.next}"${task.seasonal ? " data-live-remain" : ""} title="다시 가능까지 남은 시간">${task.seasonal ? clockRemain(state.next - now) : shortRemain(state.next - now)}</span>`
       : `<span class="hw-left">${at ? `마지막 ${escapeHtml(shortStamp(at))}` : "기록 없음"}</span>`;
     const undo = undoSlots.has(key) ? `<button type="button" class="hw-tiny" data-undo="${escapeHtml(task.key)}" data-character="${character.id}">취소</button>` : "";
@@ -397,6 +414,13 @@ export async function render(root) {
         <button type="button" class="hw-tiny is-icon" data-set-time="${escapeHtml(task.key)}" data-character="${character.id}" aria-label="${escapeHtml(`${character.name} ${task.name} 끝낸 시각 직접 적기`)}" title="끝낸 시각을 직접 적어요"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.25" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M10 6.2V10l2.6 1.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>${undo}
       </span>
     </div>`;
+  }
+
+  // 같은 계정의 다른 캐릭터가 이미 받은 칸(계정마다 하루 1회): 누를 수 없고 누가 받았는지만 보인다.
+  function sharedCell(task, character, state, now) {
+    const who = state.sharedBy?.name ?? "같은 계정";
+    const label = `${character.name} · ${task.name}: 같은 계정의 ${who} 캐릭터가 오늘 받음 · ${shortRemain(state.next - now)} 뒤 다시`;
+    return `<div class="hw-tcell is-off is-shared"><span class="hw-cell is-off is-shared" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"><small class="is-who">${escapeHtml(who)}</small><small>받음</small></span><span class="hw-left">계정 1회</span></div>`;
   }
 
   // 직업 때문에 못 하는 칸: 누를 수 없고 "참여 불가"만 보인다.
@@ -479,7 +503,7 @@ export async function render(root) {
     const modeRows = (columns) => task.modes
       .map((mode) => {
         const unit = unitsOf(task).find((item) => item.key === mode.key);
-        const label = `<div class="hw-tlabel">${rowIcon}<span><strong>${escapeHtml(mode.label)}</strong><small>${mode.disabled ? "아직 없음" : task.kind === "daily" ? RESET_KINDS.daily.label : `${RESET_KINDS[task.kind].short} 뒤 다시`}</small></span></div>`;
+        const label = `<div class="hw-tlabel">${rowIcon}<span><strong>${escapeHtml(mode.label)}</strong><small>${mode.disabled ? "아직 없음" : mode.rule ? mode.rule : task.kind === "daily" || task.kind === "dailyKst" ? RESET_KINDS[task.kind].label : `${RESET_KINDS[task.kind].short} 뒤 다시`}</small></span></div>`;
         const cells = columns.map((item) => (unit
           ? cellOf(unit, item)
           : `<div class="hw-tcell is-off"><span class="hw-cell is-off" aria-label="${escapeHtml(`${task.name} ${mode.label} 준비 중`)}"><small>준비 중</small></span></div>`));
@@ -569,6 +593,8 @@ export async function render(root) {
     paintTabs();
     const list = visibleTasks(now).filter((task) => tab === "all" || task.kind === tab || (tab === "daily" && task.kind === "dailyKst") || (tab === "seasonal" && task.seasonal));
     root.querySelector("[data-seasonal-note]").hidden = tab !== "seasonal";
+    const events = new Map(seasonalHomework(now).map((task) => [task.event, task.endLabel]));
+    root.querySelector("[data-seasonal-chips]").innerHTML = [...events].map(([name, end]) => `<span class="ym-chip">${escapeHtml(name)} · ${escapeHtml(end)} KST 종료</span>`).join("");
     root.querySelector("[data-clocks]").hidden = tab === "seasonal";
     paintHidden();
     let total = 0;
@@ -683,7 +709,7 @@ export async function render(root) {
         expired = true;
         break;
       }
-      const text = node.hasAttribute("data-live-remain") ? clockRemain(next - now) : shortRemain(next - now);
+      const text = (node.dataset.prefix ?? "") + (node.hasAttribute("data-live-remain") ? clockRemain(next - now) : shortRemain(next - now));
       if (node.textContent !== text) node.textContent = text;
     }
     if (expired) paintCards();
@@ -846,6 +872,7 @@ export async function render(root) {
         for (const unit of unitsOf(task)) {
           const key = `${character.id}:${unit.key}`;
           const state = stateOf(unit, character, now);
+          if (state.sharedBy) continue; // 같은 계정의 다른 캐릭터가 받은 칸은 받은 캐릭터 쪽에서만 알린다
           cells.push({ key, done: state.done, next: state.next });
           info.set(key, { task: unit.name, character: character.name });
         }

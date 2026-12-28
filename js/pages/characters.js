@@ -66,13 +66,14 @@ export async function render(root) {
       <div class="char-main">
         <div class="char-toolbar">
           <div class="character-board-head char-server"><h2 data-server-title></h2></div>
-          <label class="ym-search"><span class="ym-search-icon" aria-hidden="true"></span><input data-search type="search" placeholder="캐릭터명·메모로 찾기" aria-label="캐릭터 검색" /></label>
+          <label class="ym-search"><span class="ym-search-icon" aria-hidden="true"></span><input data-search type="search" placeholder="이름·직업·메모 (예: 전사, 아란)" aria-label="캐릭터 검색" /></label>
           <label class="char-level">
             <span>Lv</span>
             <input data-level-min inputmode="numeric" placeholder="최소" aria-label="레벨 최소" />
             <i aria-hidden="true">~</i>
             <input data-level-max inputmode="numeric" placeholder="최대" aria-label="레벨 최대" />
           </label>
+          <div class="char-families" role="group" aria-label="직업 계열" data-char-families></div>
           <span class="char-view" role="group" aria-label="보기 방식">
             <button class="ym-chip" type="button" data-char-view="account">계정별</button>
             <button class="ym-chip" type="button" data-char-view="level">레벨순</button>
@@ -369,6 +370,39 @@ export async function render(root) {
     // 저장소를 못 쓰면 계정별로 시작한다.
   }
 
+  // 직업 계열로 나눠 보기(2026-12-28 사용자 요청): 전체 · 전사 · 마법사 · 궁수 · 도적 · 해적 (+ 직업 미정). 아란·소울마스터 같은
+  // 직업도 DB jobs.family 를 따라 묶인다(아란 = 전사, sql/093). 고른 계열은 이 기기에 기억한다.
+  const FAMILIES = ["전사", "마법사", "궁수", "도적", "해적"];
+  const FAMILY_COLORS = { 전사: "#f87171", 마법사: "#38bdf8", 궁수: "#4ade80", 도적: "#d8b4fe", 해적: "#c4a484" };
+  const NO_FAMILY = "직업 미정";
+  const FAMILY_KEY = "maple-note-characters-family";
+  let familyPick = "";
+  try {
+    familyPick = localStorage.getItem(FAMILY_KEY) || "";
+  } catch {
+    // 저장소를 못 쓰면 전체로 시작한다.
+  }
+
+  function jobOf(row) {
+    return jobs.find((job) => job.id === row.job_id) || findJob(jobs, row.job) || null;
+  }
+
+  function familyOf(row) {
+    const family = jobOf(row)?.family;
+    return FAMILIES.includes(family) ? family : NO_FAMILY;
+  }
+
+  function paintFamilies(serverRows) {
+    const box = root.querySelector("[data-char-families]");
+    if (!box) return;
+    const counts = new Map();
+    for (const row of serverRows) counts.set(familyOf(row), (counts.get(familyOf(row)) ?? 0) + 1);
+    const names = [...FAMILIES, ...(counts.get(NO_FAMILY) ? [NO_FAMILY] : [])];
+    if (familyPick && !names.includes(familyPick)) familyPick = "";
+    const chip = (value, label, count) => `<button type="button" class="char-family${familyPick === value ? " is-on" : ""}${count ? "" : " is-zero"}" data-char-family="${escapeHtml(value)}" aria-pressed="${familyPick === value}"${FAMILY_COLORS[value] ? ` style="--fam:${FAMILY_COLORS[value]}"` : ""}><i aria-hidden="true"></i>${escapeHtml(label)}<b>${count}</b></button>`;
+    box.innerHTML = chip("", "전체", serverRows.length) + names.map((name) => chip(name, name, counts.get(name) ?? 0)).join("");
+  }
+
   function paintViewToggle() {
     for (const button of root.querySelectorAll("[data-char-view]")) {
       button.setAttribute("aria-pressed", String(button.dataset.charView === viewMode));
@@ -503,9 +537,14 @@ export async function render(root) {
       list.innerHTML = `<div class="qs-empty ym-glass"><button type="button" class="qc-add-char is-big" data-quick-start aria-label="계정·캐릭터 만들기"><i aria-hidden="true"></i></button><div><b>아직 캐릭터가 없어요</b><small>+ 를 눌러 계정과 캐릭터를 한 번에 만들어 보세요.</small></div></div>`;
       return;
     }
-    const filtered = filterRows(serverRows, {
+    paintFamilies(serverRows);
+    // 검색은 이름·메모에 더해 직업 이름과 계열도 본다("전사"·"아란"으로 찾기).
+    const searchable = serverRows
+      .filter((row) => !familyPick || familyOf(row) === familyPick)
+      .map((row) => ({ ...row, job_search: [jobOf(row) ? jobDisplayName(jobOf(row)) : row.job, familyOf(row)].filter(Boolean).join(" ") }));
+    const filtered = filterRows(searchable, {
       query: root.querySelector("[data-search]").value,
-      fields: ["name", "gear_memo", "extra_memo"],
+      fields: ["name", "gear_memo", "extra_memo", "job_search"],
       levelMode: "point",
       levelField: "level",
       filter: readLevelFilter(
@@ -519,6 +558,7 @@ export async function render(root) {
     }
     const visibleRows = filtered.rows;
     const searching = Boolean(
+      familyPick ||
       root.querySelector("[data-search]").value.trim() ||
         root.querySelector("[data-level-min]").value.trim() ||
         root.querySelector("[data-level-max]").value.trim(),
@@ -532,7 +572,7 @@ export async function render(root) {
             <div class="account-head"><h2>레벨순</h2><span class="char-pips-count">${ranked.length}명</span></div>
             <ul class="character-rows">${ranked.map((row, index) => characterCard(row, index, { account: accountById.get(row.account_id) ?? null })).join("")}</ul>
           </section></div>`
-        : `<p class="empty">${searching ? "검색 결과가 없습니다. 검색어나 레벨 범위를 바꿔 보세요." : "이 서버에는 아직 캐릭터가 없습니다. 캐릭터 추가로 넣어 주세요."}</p>`;
+        : `<p class="empty">${searching ? "검색 결과가 없습니다. 검색어·레벨 범위·직업 계열을 바꿔 보세요." : "이 서버에는 아직 캐릭터가 없습니다. 캐릭터 추가로 넣어 주세요."}</p>`;
       return;
     }
     let cardIndex = 0;
@@ -569,7 +609,7 @@ export async function render(root) {
       ? `<div class="character-accounts">${blocks}</div>`
       : `<p class="empty">${
           searching
-            ? "검색 결과가 없습니다. 검색어나 레벨 범위를 바꿔 보세요."
+            ? "검색 결과가 없습니다. 검색어·레벨 범위·직업 계열을 바꿔 보세요."
             : "이 서버에는 아직 캐릭터가 없습니다. 캐릭터 추가로 넣어 주세요."
         }</p>`;
   }
@@ -796,6 +836,20 @@ export async function render(root) {
   });
 
   root.addEventListener("click", async (event) => {
+    const familyButton = event.target.closest("[data-char-family]");
+    if (familyButton) {
+      const next = familyButton.dataset.charFamily;
+      familyPick = familyPick === next ? "" : next;
+      try {
+        localStorage.setItem(FAMILY_KEY, familyPick);
+      } catch {
+        // 기억만 못 한다.
+      }
+      sfx("tick");
+      paintList();
+      root.querySelector(`[data-char-family="${CSS.escape(familyPick)}"]`)?.focus();
+      return;
+    }
     const viewButton = event.target.closest("[data-char-view]");
     if (viewButton) {
       if (viewButton.dataset.charView === viewMode) return;

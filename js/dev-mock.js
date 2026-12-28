@@ -34,12 +34,12 @@ function seed() {
   });
   return {
     jobs: [
-      { id: "hero", family: "warrior", rank: 4, name: "히어로", color: "#ff7a5c", color_dark: "#c2412d", sort_order: 1 },
-      { id: "bishop", family: "magician", rank: 4, name: "비숍", color: "#7cc4ff", color_dark: "#2563eb", sort_order: 2 },
-      { id: "bowmaster", family: "archer", rank: 4, name: "보우마스터", color: "#8ff0c4", color_dark: "#15803d", sort_order: 3 },
-      { id: "nightlord", family: "thief", rank: 4, name: "나이트로드", color: "#c9a6ff", color_dark: "#7c3aed", sort_order: 4 },
-      { id: "soul-master", family: "warrior", rank: null, name: "소울마스터", color: "#ffd27a", color_dark: "#b45309", sort_order: 5 },
-      { id: "aran", family: "warrior", rank: null, name: "아란", color: "#f87171", color_dark: "#dc2626", sort_order: 6 },
+      { id: "hero", family: "전사", rank: 4, name: "히어로", color: "#ff7a5c", color_dark: "#c2412d", sort_order: 1 },
+      { id: "bishop", family: "마법사", rank: 4, name: "비숍", color: "#7cc4ff", color_dark: "#2563eb", sort_order: 2 },
+      { id: "bowmaster", family: "궁수", rank: 4, name: "보우마스터", color: "#8ff0c4", color_dark: "#15803d", sort_order: 3 },
+      { id: "nightlord", family: "도적", rank: 4, name: "나이트로드", color: "#c9a6ff", color_dark: "#7c3aed", sort_order: 4 },
+      { id: "soul-master", family: "전사", rank: null, name: "소울마스터", color: "#ffd27a", color_dark: "#b45309", sort_order: 5 },
+      { id: "aran", family: "전사", rank: null, name: "아란", color: "#f87171", color_dark: "#dc2626", sort_order: 6 },
     ],
     profiles: [{ id: USER.id, display_name: "목업 사용자", main_character_id: "c0000000-0000-4000-8000-000000000001" }],
     accounts: [

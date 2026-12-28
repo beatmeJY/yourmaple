@@ -150,9 +150,38 @@ for (const task of [shoulder, scroll]) {
   assert.equal(homeworkLevelAllowed(task, 200), true);
   assert.equal(homeworkLevelAllowed(task, 201), false);
 }
-assert.equal(seasonalHomework(eventEnd - 1).length, 3);
-assert.deepEqual(seasonalHomework(eventEnd), []);
+assert.equal(seasonalHomework(eventEnd - 1).filter((task) => task.event === "크리스마스").length, 3);
+assert.deepEqual(seasonalHomework(eventEnd).map((task) => task.key), ["golden-temple"]);
 console.log("Christmas homework: KST midnight, 2h / 30m, levels and event end ok");
 
 assert.match(scroll.name, /혼돈의 주문서 60%/);
 for (const task of christmas) assert.ok(task.key.length <= 64);
+
+// 황금사원(사용자 확인 2026-12-28): 관광객 유치는 캐릭터마다, 재활용 티켓은 계정마다 하루 1회. 한국 시간 자정 초기화, 티켓 12시간.
+import { accountTaken, GOLDEN_TICKET_MS, ticketLeft } from "./homework-calc.js";
+const goldenStart = Date.parse("2026-12-24T00:00:00+09:00");
+const goldenEnd = Date.parse("2027-02-01T00:00:00+09:00");
+assert.equal(seasonalHomework(goldenStart - 1).some((task) => task.key === "golden-temple"), false);
+const golden = seasonalHomework(goldenStart).find((task) => task.key === "golden-temple");
+assert.ok(golden);
+assert.equal(seasonalHomework(goldenEnd - 1).some((task) => task.key === "golden-temple"), true);
+assert.deepEqual(seasonalHomework(goldenEnd), []);
+assert.deepEqual(golden.modes.map((mode) => [mode.key, mode.scope ?? "character"]), [["golden-temple-tour", "character"], ["golden-temple-recycle", "account"]]);
+assert.equal(homeworkLevelAllowed(golden, 14), false);
+assert.equal(homeworkLevelAllowed(golden, 15), true);
+assert.equal(homeworkLevelAllowed({ parent: golden }, 200), true);
+const got = Date.parse("2026-12-28T21:00:00+09:00");
+// 같은 계정 다른 캐릭터가 오늘 받았으면 막힘, 다음 날 00시(KST)에 풀림. 어제 받은 것은 상관없음.
+assert.deepEqual(accountTaken(golden.kind, [{ id: "b", checkedAt: null }, { id: "c", checkedAt: got }], got + HOUR), { id: "c", done: true, next: Date.parse("2026-12-29T00:00:00+09:00") });
+assert.equal(accountTaken(golden.kind, [{ id: "c", checkedAt: got }], Date.parse("2026-12-29T00:00:00+09:00")), null);
+assert.equal(accountTaken(golden.kind, [{ id: "c", checkedAt: got - 22 * HOUR }], got), null);
+assert.equal(accountTaken(golden.kind, [], got), null);
+// 티켓은 받은 뒤 12시간: 자정이 지나 숙제가 다시 열려도 티켓은 남아 있을 수 있다.
+assert.equal(GOLDEN_TICKET_MS, 12 * HOUR);
+assert.equal(ticketLeft(got, got + 3 * HOUR), 9 * HOUR);
+assert.equal(ticketLeft(got, got + 12 * HOUR), 0);
+assert.equal(ticketLeft(null, got), 0);
+assert.equal(homeworkState(golden.kind, got, Date.parse("2026-12-29T00:00:00+09:00")).done, false);
+assert.ok(ticketLeft(got, Date.parse("2026-12-29T00:00:00+09:00")) > 0);
+for (const mode of golden.modes) assert.ok(mode.key.length <= 64);
+console.log("golden temple: character/account daily, KST reset, 12h ticket, event window ok");
