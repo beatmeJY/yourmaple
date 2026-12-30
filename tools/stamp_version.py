@@ -32,7 +32,11 @@ def stamp(site: pathlib.Path, version: str) -> tuple[int, int]:
     for path in sorted((site / "js").rglob("*.js")):
         text = path.read_text(encoding="utf-8")
         text, count = IMPORT.subn(rf"\1\2?v={version}\3", text)
-        if count:
+        # 화면 파일에는 버전을 값으로도 남긴다. 옛 탭이 새 화면 파일을 받으면 js/page-loader.js 가 알아채고 새로고침한다.
+        is_page = path.parent == site / "js" / "pages"
+        if is_page:
+            text += f'\nexport const BUILD = "{version}";\n'
+        if count or is_page:
             path.write_text(text, encoding="utf-8")
             import_count += count
     return html_count, import_count

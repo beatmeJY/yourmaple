@@ -56,3 +56,28 @@ export function readDecimal(value, label, minimum) {
   if (number < minimum) return { error: `${label} 값은 ${minimum} 이상이어야 합니다.` };
   return { value: number };
 }
+
+/** 금액 칸에 천 단위 쉼표를 넣는다. 고치던 자리(커서)는 그대로 둔다. */
+export function applyAmountCommas(input) {
+  const raw = input.value;
+  const caret = input.selectionStart ?? raw.length;
+  const digits = raw.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+  const next = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  if (next === raw) return;
+  const digitsBefore = raw.slice(0, caret).replace(/\D/g, "").replace(/^0+(?=\d)/, "").length;
+  input.value = next;
+  if (!digitsBefore) {
+    input.setSelectionRange(0, 0);
+    return;
+  }
+  let seen = 0;
+  let pos = next.length;
+  for (let index = 0; index < next.length; index += 1) {
+    if (/\d/.test(next[index])) seen += 1;
+    if (seen === digitsBefore) {
+      pos = index + 1;
+      break;
+    }
+  }
+  input.setSelectionRange(pos, pos);
+}

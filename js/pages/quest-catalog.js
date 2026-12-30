@@ -637,7 +637,7 @@ function questCard(q, index, checkable = false, chips = null) {
     <span class="qc-card-top"><span class="qc-lv">${escapeHtml(levelText(q))}</span>${npcTag(q.start_npc)}${regionHtml(q)}${q.chain ? `<span class="qc-chain-mark" title="이어지는 퀘스트가 있어요" aria-label="연속 퀘스트">연속</span>` : ""}${q.ok === false ? `<span class="qc-other-job" title="고른 캐릭터의 직업으로는 깰 수 없어요">다른 직업</span>` : ""}</span>
     <h2 title="${escapeHtml(q.name)}">${escapeHtml(q.name)}</h2><span class="qc-card-break" aria-hidden="true"></span>
     ${jobs ? `<span class="qc-card-jobs" title="${escapeHtml(jobs)} 전용">${escapeHtml(jobs)} 전용</span>` : ""}
-    <span class="qc-card-foot has-tag"><span class="qc-goal-tag is-reward" aria-hidden="true">보상</span><span class="qc-card-pills">${pills || `<span class="qc-pill">보상 수치 미제공</span>`}</span>${items ? `<span class="qc-card-faces">${items}</span>` : ""}</span>
+    ${pills || items ? `<span class="qc-card-foot has-tag"><span class="qc-goal-tag is-reward" aria-hidden="true">보상</span>${pills ? `<span class="qc-card-pills">${pills}</span>` : ""}${items ? `<span class="qc-card-faces">${items}</span>` : ""}</span>` : ""}
     ${conditionFaces(q)}
   </a>${chips ? charChips(q, chips) : checkable ? checkButton(q, done) : ""}</div>`;
 }
@@ -876,7 +876,7 @@ function chainPanel(q, prerequisites, next) {
 
 function syncDetailAddress(root, q, push = false) {
   const path = questHref(q);
-  if (push && location.pathname !== path) history.pushState(history.state, "", path);
+  if (push && location.pathname !== path) history.pushState(null, "", path);
   else if (location.pathname !== path) history.replaceState(history.state, "", path + location.search);
   const title = `메랜 ${q.name} 퀘스트 — 조건·보상 | Your Maple`;
   root.dataset.docTitle = title;

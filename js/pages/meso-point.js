@@ -1,4 +1,4 @@
-import { escapeHtml, formatCount, readBig } from "../format.js";
+import { applyAmountCommas, escapeHtml, formatCount, readBig } from "../format.js";
 import { getSupabase } from "../supabase-client.js";
 import { translateDbError } from "../db-error.js";
 import { notify } from "../toast.js";
@@ -46,6 +46,7 @@ function readField(key, value) {
   return parsed;
 }
 
+const grouped = (value) => String(value).replace(/\D/g, "").replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 const exact = (value) => (value == null ? "" : `${formatCount(value)} 메소`);
 const wonText = (value) => (value == null ? "-" : `${value.toLocaleString("ko-KR", { maximumFractionDigits: 2 })}원`);
 
@@ -65,7 +66,7 @@ function deltaText(now, before, unit) {
 
 export function render(root) {
   const stored = loadStore();
-  const initial = (key) => (stored[key] && !readField(key, stored[key]).error ? String(stored[key]) : "");
+  const initial = (key) => (stored[key] && !readField(key, stored[key]).error ? grouped(stored[key]) : "");
   let history = [];
   let historyError = "";
   let loadId = 0;
@@ -87,7 +88,7 @@ export function render(root) {
         <div class="mpc-input-row">
           <label class="mpc-field is-point">
             <span>상품 포인트 가격</span>
-            <span class="mpc-input-wrap"><input data-field="points" inputmode="numeric" autocomplete="off" placeholder="예: 5000" value="${escapeHtml(initial("points") || "5000")}" aria-describedby="mpc-point-won" /><em>포인트</em></span>
+            <span class="mpc-input-wrap"><input data-field="points" inputmode="numeric" autocomplete="off" placeholder="예: 5,000" value="${escapeHtml(initial("points") || "5,000")}" aria-describedby="mpc-point-won" /><em>포인트</em></span>
           </label>
           <div class="mpc-presets" role="group" aria-label="자주 쓰는 포인트">
             ${POINT_PRESETS.map((value) => `<button type="button" class="mpc-chip" data-preset="${value}">${formatCount(value)}</button>`).join("")}
@@ -120,7 +121,7 @@ export function render(root) {
         <div class="mpc-rate-grid">
           <label class="mpc-rate is-exchange">
             <span class="mpc-rate-title">게임 내 교환</span>
-            <span class="mpc-rate-line">1만 포인트당 <span class="mpc-input-wrap is-small"><input data-field="exchange" inputmode="numeric" autocomplete="off" placeholder="예: 30000000" value="${escapeHtml(initial("exchange"))}" /></span> 메소</span>
+            <span class="mpc-rate-line">1만 포인트당 <span class="mpc-input-wrap is-small"><input data-field="exchange" inputmode="numeric" autocomplete="off" placeholder="예: 30,000,000" value="${escapeHtml(initial("exchange"))}" /></span> 메소</span>
             <small class="mpc-rate-hint" data-rate-hint="exchange"></small>
           </label>
           <label class="mpc-rate is-cash">
@@ -140,13 +141,13 @@ export function render(root) {
       <section class="mpc-extra" aria-label="더 계산하기">
         <div class="mpc-tool ym-glass">
           <h2>원하는 메소에 드는 현금</h2>
-          <label class="mpc-field"><span class="mpc-input-wrap"><input data-field="meso" inputmode="numeric" autocomplete="off" placeholder="예: 100000000" value="${escapeHtml(initial("meso") || "100000000")}" /><em>메소</em></span></label>
+          <label class="mpc-field"><span class="mpc-input-wrap"><input data-field="meso" inputmode="numeric" autocomplete="off" placeholder="예: 100,000,000" value="${escapeHtml(initial("meso") || "100,000,000")}" /><em>메소</em></span></label>
           <p class="mpc-reading" data-reading="meso"></p>
           <div class="mpc-routes" data-routes="meso"></div>
         </div>
         <div class="mpc-tool ym-glass">
           <h2>가진 현금으로 얻는 메소</h2>
-          <label class="mpc-field"><span class="mpc-input-wrap"><input data-field="won" inputmode="numeric" autocomplete="off" placeholder="예: 10000" value="${escapeHtml(initial("won") || "10000")}" /><em>원</em></span></label>
+          <label class="mpc-field"><span class="mpc-input-wrap"><input data-field="won" inputmode="numeric" autocomplete="off" placeholder="예: 10,000" value="${escapeHtml(initial("won") || "10,000")}" /><em>원</em></span></label>
           <p class="mpc-reading" data-reading="won"></p>
           <div class="mpc-routes" data-routes="won"></div>
         </div>
@@ -324,8 +325,8 @@ export function render(root) {
     historyError = error ? (/meso_point_rates/.test(error.message || "") || error.code === "42P01" || error.code === "PGRST205" ? "시세 기록은 준비 중이에요. 계산은 그대로 쓸 수 있어요." : translateDbError(error)) : "";
     history = error ? [] : data ?? [];
     if (fillIfEmpty && history[0] && !field("exchange").value && !field("cash").value) {
-      field("exchange").value = String(history[0].exchange_meso);
-      field("cash").value = String(history[0].cash_won);
+      field("exchange").value = grouped(history[0].exchange_meso);
+      field("cash").value = grouped(history[0].cash_won);
       update();
     }
     paintSave();
@@ -392,8 +393,8 @@ export function render(root) {
   function loadRate(id) {
     const row = history.find((item) => item.id === id);
     if (!row) return;
-    field("exchange").value = String(row.exchange_meso);
-    field("cash").value = String(row.cash_won);
+    field("exchange").value = grouped(row.exchange_meso);
+    field("cash").value = grouped(row.cash_won);
     update({ animate: true });
     dialog.close();
     sfx("tick");
@@ -417,12 +418,15 @@ export function render(root) {
 
   // ── 이벤트 ────────────────────────────────────────────
   root.addEventListener("input", (event) => {
-    if (event.target.matches("[data-field]")) update();
+    if (!event.target.matches("[data-field]")) return;
+    // 숫자만 적었을 때 쉼표를 넣는다. 다른 글자가 섞이면 그대로 두고 오류를 알린다.
+    if (/^[\d,\s]*$/.test(event.target.value)) applyAmountCommas(event.target);
+    update();
   });
   root.addEventListener("click", (event) => {
     const preset = event.target.closest("[data-preset]");
     if (preset) {
-      field("points").value = preset.dataset.preset;
+      field("points").value = grouped(preset.dataset.preset);
       sfx("tick");
       update({ animate: true });
       return;

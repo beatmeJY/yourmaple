@@ -8,11 +8,13 @@ import { cancelLogin, currentSession, isLoggedIn, onLoginRequest, pendingReason,
 import { isSoundOn, setSoundOn, sfx } from "./effects.js";
 import { mountFeatureSearch } from "./feature-search.js";
 import { mountProfile } from "./profile.js";
+import { mountScrollMemory } from "./scroll-memory.js";
 import { clearToasts, notify } from "./toast.js";
 import { applyDarkTheme, applyNavPreference, isDesktopNav, mountAmbient, renderShell, setNavCollapsed, setNavOpen } from "./ui.js";
 import { mountTransportWidget } from "./transport-widget.js";
 import { canReviewCatalog } from "./catalog-review.js";
 
+mountScrollMemory();
 normalizeRoute();
 if (document.body.classList.contains("feature-page")) {
   document.body.classList.remove("feature-page");

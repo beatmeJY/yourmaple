@@ -53,7 +53,7 @@ export async function render(root) {
     <header class="ym-page-head char-head">
       <div class="char-head-copy">
         <h1>캐릭터</h1>
-        <p>계정마다 6명까지 둡니다. 보스 칸을 누르면 그 시각으로 도전 기록이 남습니다.</p>
+        <p>계정마다 6명까지 둡니다. 카드의 숙제 칩을 누르면 숙제 체크리스트로 가요.</p>
       </div>
       <div class="char-head-actions" data-character-actions hidden>
         <button class="ym-chip" type="button" data-servers>서버 선택</button>

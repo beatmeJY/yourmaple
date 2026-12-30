@@ -33,6 +33,7 @@ import {
 } from "../dojo-calc.js";
 import { escapeHtml, formatCount, readBig, readCount, sortByName } from "../format.js";
 import { createQuickCharacter } from "../quick-character.js";
+import { keepPageDraft, readPageDraft } from "../page-draft.js";
 import { isLoggedIn, requireLogin, takeDraft } from "../session.js";
 import { getSupabase } from "../supabase-client.js";
 import { notify } from "../toast.js";
@@ -2202,5 +2203,18 @@ export async function render(root) {
       : "로그인했어요. 적어 둔 기록을 채워 뒀어요. 캐릭터 이름만 적어 만든 뒤 저장을 눌러 주세요.";
     notify(draft.belt ? "로그인했어요. 적어 둔 허리띠 시세를 채워 뒀으니 저장을 눌러 주세요." : sheetNote, "info");
   }
+  if (!root.isConnected) return;
+  // 저장하지 않고 다른 메뉴로 갔던 기록을 그 캐릭터 칸에 되살린다(저장은 사용자가 누른다).
+  const left = draft ? null : readPageDraft("dojo");
+  if (left && snapshot() === savedSnapshot) {
+    openSheet(characters.some((character) => character.id === left.character) ? left.character : form.dataset.openCharacter || "", left.party);
+    form.elements.party.value = left.party;
+    syncPartyButtons();
+    carried = left;
+    applyCarried();
+    carried = null;
+    notify("저장하지 않은 무릉 기록을 되살렸어요.", "info");
+  }
+  keepPageDraft("dojo", () => (snapshot() === savedSnapshot ? null : JSON.parse(snapshot())));
   if (new URLSearchParams(location.search).has("log") && root.isConnected && isLoggedIn()) scoreLog.open(form.dataset.openCharacter || "");
 }

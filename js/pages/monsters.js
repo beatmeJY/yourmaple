@@ -113,6 +113,21 @@ export function render(root) {
   const pathSlug = monsterSlugFromPath(location.pathname);
   let wantSlug = pathSlug;
   let urlTracks = Boolean(pathSlug); // 그냥 /monsters/ 로 열면 첫 몬스터 자동 선택은 주소에 남기지 않고, 직접 고르면 남긴다.
+  // 검색·거르기·쪽은 방문 기록 한 칸에 남긴다. 드랍 아이템을 보고 뒤로 오면 보던 목록 그대로다(2026-12-30).
+  const kept = history.state?.monsters ?? null;
+  const params = new URLSearchParams(location.search);
+  if (kept?.sort) sortMode = kept.sort;
+  function keepList(page, pageNumber) {
+    const q = page.querySelector("[data-search]").value.trim();
+    const address = new URLSearchParams(location.search);
+    if (q && q !== monsterSlugFromPath(location.pathname)) address.set("q", q); else address.delete("q");
+    const query = address.toString();
+    history.replaceState({ ...(history.state ?? {}), monsters: {
+      q, drop: page.querySelector("[data-drop-search]").value.trim(), page: pageNumber, sort: sortMode,
+      weak: selectedElements(page, "weak"), resist: selectedElements(page, "resist"),
+      level: page.querySelector("[data-my-level]").value.trim(), range: page.querySelector("[data-level-range-on]").checked,
+    } }, "", location.pathname + (query ? `?${query}` : ""));
+  }
   const slugOf = (row) => String(row.source_id ?? row.id);
   function syncAddress(row) {
     if (!urlTracks || !row || !root.isConnected) return;
@@ -269,7 +284,9 @@ export function render(root) {
     table: "catalog_monsters",
     readOnly: true,
     paginated: true,
+    initialPage: kept?.page ?? 0,
     load: async (supabase, context) => {
+      keepList(context.root, context.page);
       const response = await catalogRpc("catalog_search_monsters", {
         p_query: context.root.querySelector("[data-search]").value.trim(),
         p_drop: context.root.querySelector("[data-drop-search]").value.trim(),
@@ -284,7 +301,7 @@ export function render(root) {
     order: "level",
     ascending: true,
     emptyText: "아직 공용 몬스터 정보가 없습니다. 운영자가 도감 데이터를 준비하고 있습니다.",
-    initialQuery: (new URLSearchParams(location.search).get("q") || pathSlug).slice(0,100),
+    initialQuery: String(kept ? kept.q : params.get("q") || pathSlug).slice(0, 100),
     searchLabel: "몬스터명",
     searchPlaceholder: "이름·몬스터 번호",
     searchFields: ["name"],
@@ -303,7 +320,7 @@ export function render(root) {
         <label class="mo-range-toggle" title="내 레벨에 맞는 레벨 범위 몬스터만 보기"><input type="checkbox" data-level-range-on /><span>레범몬만<small data-range-chip></small></span></label>
         <small class="mo-me-hint" id="mo-me-hint" data-my-hint>넣으면 몬스터마다 필요 명중이 나와요</small>
       </div>
-      <div class="mo-els"><span>약점</span>${elementToggles("weak")}<i aria-hidden="true"></i><span>반감</span>${elementToggles("resist")}</div>
+      <div class="mo-els"><div class="mo-el-row"><span>약점</span>${elementToggles("weak")}</div><div class="mo-el-row"><span>반감</span>${elementToggles("resist")}</div></div>
       <button class="mo-ghost" type="button" data-reset-search>초기화</button>
     `,
     layout: ({ formHtml, filtersHtml, extraHtml }) => `
@@ -326,7 +343,7 @@ export function render(root) {
             <div data-list></div>
           </div>
           <aside class="mo-side">
-
+            <button type="button" class="mo-ghost mo-back-list" data-back-to-list>↑ 목록으로</button>
             <section class="mo-panel mo-combo">
               <div class="mo-detail" data-mo-detail><p class="mo-muted">몬스터를 고르면 자세히 보여 줘요.</p></div>
               <span class="mo-combo-rule" aria-hidden="true"></span>
@@ -416,15 +433,31 @@ export function render(root) {
     },
     extraHtml: `<p class="hint" data-level-range hidden></p>`,
     fields: [],
-    bind({ root: page, reload, showStatus, repaint }) {
+    bind({ root: page, reload, showStatus, repaint, redraw }) {
       repaintList = repaint;
+      if (kept) {
+        page.querySelector("[data-drop-search]").value = kept.drop ?? "";
+        page.querySelector("[data-my-level]").value = kept.level ?? "";
+        page.querySelector("[data-level-range-on]").checked = Boolean(kept.range);
+        for (const button of page.querySelectorAll("[data-element-toggle]")) {
+          const on = (kept[button.dataset.elementGroup] ?? []).includes(button.dataset.element);
+          button.setAttribute("aria-pressed", String(on));
+          button.classList.toggle("is-on", on);
+        }
+        for (const button of page.querySelectorAll("[data-sort-mode]")) {
+          const on = button.dataset.sortMode === sortMode;
+          button.classList.toggle("is-on", on);
+          button.setAttribute("aria-pressed", String(on));
+        }
+      }
       // 처음 내 레벨은 대표 캐릭터 레벨. 비어 있을 때만 채우고, 레범몬 체크는 그대로 꺼 둔다.
       loadMainCharacter().then((state) => {
         const input = page.querySelector("[data-my-level]");
         const main = state.characters.find((item) => item.id === mainCharacterId());
         if (!input || input.value || !main?.level || !root.isConnected) return;
         input.value = String(main.level);
-        input.dispatchEvent(new Event("input", { bubbles: true }));
+        // 레벨 범위로 거르지 않으므로 목록을 다시 받지 않고 필요 명중만 채운다. 아직 받는 중이면 다 받은 뒤 함께 그려진다.
+        if (allRows.length) redraw();
       });
       // 초기화는 레범몬 체크도 끈다(입력칸 값 지우기는 공통 화면이 한다).
       page.addEventListener("click", (event) => {
@@ -469,6 +502,7 @@ export function render(root) {
           repaint();
           return;
         }
+        if (event.target.closest("[data-back-to-list]")) { page.querySelector("[data-pick-monster].is-on")?.scrollIntoView({ behavior: "instant", block: "center" }); return; }
         const card = event.target.closest("[data-pick-monster]");
         if (card && card.dataset.pickMonster !== selectedId) {
           selectedId = card.dataset.pickMonster;
@@ -480,7 +514,8 @@ export function render(root) {
             item.setAttribute("aria-pressed", String(on));
           }
           paintDetail();
-          if (window.matchMedia("(max-width: 1100px)").matches) page.querySelector("[data-mo-detail]")?.scrollIntoView({ behavior: "smooth", block: "start" });
+          // 좁은 화면은 상세가 카드 아래에 있어 바로 데려가고, "목록으로"로 누른 카드에 돌아온다.
+          if (window.matchMedia("(max-width: 1100px)").matches) page.querySelector(".mo-side")?.scrollIntoView({ behavior: "instant", block: "start" });
         }
       });
 

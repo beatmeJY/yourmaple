@@ -1,5 +1,10 @@
 import { legacyRoute, routeFromPath, routePath } from "./route-url.js";
+import { buildOf, claimReload, isMixedBuild, renderPageNotice } from "./page-loader.js";
+import { leavePage } from "./page-draft.js";
+import { applyScroll, rememberScroll } from "./scroll-memory.js";
 import { categories, categoryOf, glyphInner, homeRoute, isHiddenRoute, routes } from "./routes.js";
+
+const APP_BUILD = buildOf(import.meta.url);
 
 const pages = {
   dashboard: () => import("./pages/dashboard.js"),
@@ -54,6 +59,7 @@ export function navigate(id) {
 
 export function navigatePath(href) {
   if (href === location.pathname + location.search + location.hash) return;
+  rememberScroll();
   history.pushState(null, "", href);
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
@@ -75,16 +81,29 @@ export function followRoute(event) {
 export async function renderRoute(root) {
   const id = getRouteId();
   const address = location.href;
-  const page = await pages[id]();
+  let page = null;
+  try {
+    page = await pages[id]();
+  } catch (error) {
+    console.error(error); // 인터넷이 끊겼거나 파일을 못 받음: 아래에서 앞 화면 대신 안내를 그린다.
+  }
   // 불러오는 사이 주소가 바뀌었으면 그리지 않는다(늦게 온 앞 화면이 새 화면을 덮지 않게). 새 주소는 popstate가 그린다.
   if (location.href !== address || getRouteId() !== id) return null;
+  const mixed = isMixedBuild(APP_BUILD, page);
+  if (mixed && claimReload(sessionStorage, APP_BUILD, page.BUILD)) {
+    location.reload();
+    return null;
+  }
   // 화면 모듈을 불러오는 사이 다른 이동이 #main 을 이미 바꿨을 수 있으므로 지금 문서에 있는 것을 다시 찾는다.
   const current = document.querySelector("#main") ?? root;
   const fresh = current.cloneNode(false);
   fresh.dataset.page = id;
   delete fresh.dataset.docTitle; // 앞 화면이 정한 탭 제목(고른 몬스터·아이템)은 새 화면으로 옮기지 않는다.
+  leavePage(); // 쓰던 내용은 앞 화면이 문서에 있을 때 모아 둔다.
   current.replaceWith(fresh);
-  await page.render(fresh);
+  applyScroll();
+  if (!page || mixed) renderPageNotice(fresh, mixed ? "updated" : "failed");
+  else await page.render(fresh);
   return fresh.isConnected && getRouteId() === id ? id : null;
 }
 
@@ -195,5 +214,5 @@ export function renderCrumb(crumb, activeId) {
   const route = routes.find((item) => item.id === activeId);
   crumb.innerHTML = category
     ? `<span class="crumb-cat" style="--cat:${hueColor(category.hue)}"><i aria-hidden="true"></i>${category.label}</span><span class="crumb-sep" aria-hidden="true">›</span><span class="crumb-page">${route?.label ?? ""}</span>`
-    : `<span class="crumb-page">${({ "catalog-review": "비공개 검토", "monster-trash": "삭제한 몬스터", "quest-trash": "삭제한 퀘스트", "quest-review": "퀘스트 검토함", "quest-levels": "시작 레벨 확인" })[activeId] ?? homeRoute.label}</span>`;
+    : `<span class="crumb-page">${({ "catalog-review": "비공개 검토", "monster-trash": "삭제한 몬스터", "quest-trash": "삭제한 퀘스트", "quest-review": "퀘스트 검토함", "quest-levels": "시작 레벨 확인", transport: "배 시간표·헬리오스탑" })[activeId] ?? homeRoute.label}</span>`;
 }

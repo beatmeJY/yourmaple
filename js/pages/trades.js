@@ -7,8 +7,9 @@ import { itemOptionFields, itemSnapshot, readItemOptions, tradeItemKey } from ".
 import { groupTotals, groupTrades, optionChips, tradeGroupKey } from "../trade-groups.js";
 import { translateDbError } from "../db-error.js";
 import { BURST_COLORS, burstAt, celebrate, sfx } from "../effects.js";
-import { escapeHtml, formatCount, readCount } from "../format.js";
+import { applyAmountCommas, escapeHtml, formatCount, readCount } from "../format.js";
 import { matchesText } from "../filters.js";
+import { keepPageDraft, readPageDraft } from "../page-draft.js";
 import { getSupabase } from "../supabase-client.js";
 import { notify } from "../toast.js";
 import { combineLots, isCompleteTrade, isPartialSell, tradeName } from "../trade-merge.js";
@@ -102,18 +103,16 @@ export async function render(root) {
               <legend>매수</legend>
               <label class="field"><span>개당 가격</span><input name="buy_price" inputmode="numeric" required autocomplete="off" /><small data-selected-value="buy_price" hidden aria-live="polite"></small></label>
               <label class="field"><span>개수</span><input name="buy_qty" inputmode="numeric" required autocomplete="off" /><small data-selected-value="buy_qty" hidden aria-live="polite"></small></label>
-              <button class="secondary-button" type="button" data-save-buy>매수 저장</button>
             </fieldset>
             <fieldset class="trade-form-side is-sell">
               <legend>매도</legend>
               <label class="field"><span>개당 가격</span><input name="sell_price" inputmode="numeric" placeholder="아직 안 팔렸으면 비움" autocomplete="off" /><small data-selected-value="sell_price" hidden aria-live="polite"></small></label>
               <label class="field"><span>개수</span><input name="sell_qty" inputmode="numeric" placeholder="아직 안 팔렸으면 비움" autocomplete="off" /><small data-selected-value="sell_qty" hidden aria-live="polite"></small></label>
-              <button class="secondary-button" type="button" data-save-sell>매도 저장</button>
-              <small>선택한 거래에 판매분을 추가해요. 새 아이템은 판 수량만큼 매수가 0원으로 등록해요. 매수가를 채우기 전 수익은 원가 0원 기준이에요.</small>
             </fieldset>
           </div>
+          <p class="tr2-save-hint span-all" data-save-hint aria-live="polite"></p>
           <div class="button-row span-all">
-            <button class="primary-button" type="submit" data-save>통합 저장</button>
+            <button class="primary-button" type="submit" data-save>저장</button>
             <button class="secondary-button" type="button" data-cancel>입력 초기화</button>
             <button class="secondary-button" type="button" data-undo-save disabled>↶ 마지막 저장 취소</button>
           </div>
@@ -184,8 +183,8 @@ export async function render(root) {
     finally { changing = false; paintUndo(); }
   }
 
-  function showStatus(text, kind) {
-    notify(text, kind);
+  function showStatus(text, kind, action = null) {
+    notify(text, kind, action);
   }
 
   function searchedRows() {
@@ -231,13 +230,13 @@ export async function render(root) {
         <div class="trade-books">
           <section class="trade-booklet">
             <h3>보유중</h3>
-            <span>산 총원가</span><strong>${formatCount(total(holding, lotBuy))}</strong>
-            <span>판매 총원가</span><strong>${formatCount(total(holding, lotSell))}</strong>
+            <span>산 금액</span><strong>${formatCount(total(holding, lotBuy))}</strong>
+            <span>판 금액</span><strong>${formatCount(total(holding, lotSell))}</strong>
           </section>
           <section class="trade-booklet">
             <h3>판매 완료</h3>
-            <span>산 총원가</span><strong>${formatCount(total(finished, lotBuy))}</strong>
-            <span>판매 총원가</span><strong>${formatCount(total(finished, lotSell))}</strong>
+            <span>산 금액</span><strong>${formatCount(total(finished, lotBuy))}</strong>
+            <span>판 금액</span><strong>${formatCount(total(finished, lotSell))}</strong>
           </section>
         </div>
       </div>
@@ -426,7 +425,7 @@ export async function render(root) {
     const visible = visibleRows();
     paintSummary(searchedRows());
     if (!rows.length) {
-      list.innerHTML = `<div class="tr2-empty"><span aria-hidden="true">📒</span><strong>아직 기록한 거래가 없어요</strong><p>오른쪽에서 아이템을 고르고 산 가격과 개수를 적어 보세요.</p></div>`;
+      list.innerHTML = `<div class="tr2-empty"><span aria-hidden="true">📒</span><strong>아직 기록한 거래가 없어요</strong><p>거래 추가에서 아이템을 고르고 산 가격과 개수를 적어 보세요.</p></div>`;
       return;
     }
     if (!visible.length) {
@@ -454,30 +453,6 @@ export async function render(root) {
     inputs.buy_qty.value = formatCount(row.buy_qty);
     inputs.sell_price.value = row.sell_price == null ? "" : formatCount(row.sell_price);
     inputs.sell_qty.value = row.sell_qty ? formatCount(row.sell_qty) : "";
-  }
-
-  function applyAmountCommas(input) {
-    const raw = input.value;
-    const caret = input.selectionStart ?? raw.length;
-    const digits = raw.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
-    const next = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-    if (next === raw) return;
-    const digitsBefore = raw.slice(0, caret).replace(/\D/g, "").replace(/^0+(?=\d)/, "").length;
-    input.value = next;
-    if (!digitsBefore) {
-      input.setSelectionRange(0, 0);
-      return;
-    }
-    let seen = 0;
-    let pos = next.length;
-    for (let index = 0; index < next.length; index += 1) {
-      if (/\d/.test(next[index])) seen += 1;
-      if (seen === digitsBefore) {
-        pos = index + 1;
-        break;
-      }
-    }
-    input.setSelectionRange(pos, pos);
   }
 
   function readSellFields(priceText, qtyText, buyQty) {
@@ -605,8 +580,47 @@ export async function render(root) {
     fillTradeItem(row);
     selectedId = row.id || "";
     paintSelection();
+    markClean();
     form.elements.name.focus();
     form.scrollIntoView({ block: "nearest" });
+  }
+
+  // 저장 버튼은 하나(2026-12-30 사용자 결정). 적은 칸에 따라 무엇을 저장할지 버튼 위에 미리 알린다.
+  const filled = (name) => Boolean(form.elements[name].value.trim());
+  const isSaleOnly = () => !form.dataset.editingId && !filled("buy_price") && !filled("buy_qty") && (filled("sell_price") || filled("sell_qty"));
+  const selectedSame = () => rows.find((row) => row.id === selectedId && tradeName(form.elements.name.value) === tradeName(row.name));
+
+  function paintSaveHint() {
+    const buying = filled("buy_price") || filled("buy_qty");
+    const selling = filled("sell_price") || filled("sell_qty");
+    root.querySelector("[data-save-hint]").textContent = form.dataset.editingId
+      ? "고른 거래를 지금 적힌 값으로 고쳐요."
+      : isSaleOnly()
+        ? selectedSame() ? "고른 거래에 이번 판매분을 더해요." : "판 기록만 저장해요. 산 가격은 0원으로 등록되니 나중에 채워 주세요."
+        : buying && selling ? "산 것과 판 것을 함께 저장해요."
+          : buying ? "산 기록을 저장해요."
+            : "산 것만, 판 것만, 둘 다 적어도 저장할 수 있어요.";
+  }
+
+  // 떠날 때 되살릴 내용: 폼 값이 마지막으로 채운 상태와 다를 때만.
+  const FORM_FIELDS = ["name", "catalog_item", "buy_price", "buy_qty", "sell_price", "sell_qty", ...itemOptionFields.map(({ key }) => `option_${key}`)];
+  const formValues = () => Object.fromEntries(FORM_FIELDS.map((name) => [name, form.elements[name].value]));
+  let cleanForm = "";
+  const markClean = () => { cleanForm = JSON.stringify(formValues()); paintSaveHint(); };
+
+  function restoreDraft(draft) {
+    const row = rows.find((item) => item.id === draft.editingId);
+    // 고치던 거래가 그사이 지워졌으면 새 거래로 둔다.
+    form.dataset.editingId = row ? row.id : "";
+    title.textContent = row ? "거래 수정" : "거래 추가";
+    selectedId = rows.some((item) => item.id === draft.selectedId) ? draft.selectedId : "";
+    form.elements.name.value = draft.values.name ?? "";
+    fillTradeItem({ name: draft.values.name, item_id: draft.values.catalog_item || null, item_snapshot: draft.snapshot, item_options: {} });
+    for (const name of FORM_FIELDS) form.elements[name].value = draft.values[name] ?? "";
+    paintOptions();
+    paintSelection();
+    paintSaveHint();
+    showStatus("저장하지 않은 거래를 되살렸어요.", "info", { label: "비우기", onClick: closeForm });
   }
 
   function closeForm() {
@@ -623,6 +637,7 @@ export async function render(root) {
     selectedId = "";
     title.textContent = "거래 추가";
     paintSelection();
+    markClean();
   }
 
   function paintSelection() {
@@ -820,12 +835,9 @@ export async function render(root) {
     if (changed && root.isConnected) { paintList(); paintSelection(); }
   }
 
-  function readForm(mode = "all") {
-    const saleOnly = mode === "sell" || (mode === "all" && !form.dataset.editingId &&
-      !form.elements.buy_price.value.trim() && !form.elements.buy_qty.value.trim() &&
-      Boolean(form.elements.sell_price.value.trim() || form.elements.sell_qty.value.trim()));
-    const selected = rows.find((row) => row.id === selectedId &&
-      tradeName(form.elements.name.value) === tradeName(row.name));
+  function readForm() {
+    const saleOnly = isSaleOnly();
+    const selected = selectedSame();
     if (saleOnly && selected) {
       const descriptor = readTradeItem();
       if (descriptor.error) return descriptor;
@@ -855,7 +867,7 @@ export async function render(root) {
     const buyQty = readCount(form.elements.buy_qty.value, "산 개수", 1);
     if (buyQty.error) return buyQty;
     if (buyQty.value == null) return { error: "산 개수를 입력해 주세요." };
-    const sold = mode === "buy" ? { sellPrice: null, sellQty: 0 } : readSellFields(form.elements.sell_price.value.trim(), form.elements.sell_qty.value.trim(), buyQty.value);
+    const sold = readSellFields(form.elements.sell_price.value.trim(), form.elements.sell_qty.value.trim(), buyQty.value);
     if (sold.error) return sold;
     return {
       value: {
@@ -1305,8 +1317,6 @@ export async function render(root) {
       fillForm(blank);
     }
     if (event.target.closest("[data-cancel]")) closeForm();
-    if (event.target.closest("[data-save-buy]")) await saveForm("buy");
-    if (event.target.closest("[data-save-sell]")) await saveForm("sell");
 
     const selectedCard = event.target.closest("[data-select-trade]");
     if (selectedCard && !event.target.closest("input, label, [data-edit], [data-delete]")) {
@@ -1319,6 +1329,7 @@ export async function render(root) {
         for (const field of ["buy_price", "buy_qty", "sell_price", "sell_qty"]) form.elements[field].value = "";
         fillTradeItem(selected);
         paintSelection();
+        markClean();
         form.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
       }
     }
@@ -1350,8 +1361,8 @@ export async function render(root) {
   });
 
   // 저장 연출: 판매분이 이익이면 초록 파티클, 손해면 실패음, 이익으로 모두 팔면 "흑자 완판!"(시안).
-  function cheer(mode, value) {
-    const button = form.querySelector(mode === "buy" ? "[data-save-buy]" : mode === "sell" ? "[data-save-sell]" : "[data-save]");
+  function cheer(value) {
+    const button = form.querySelector("[data-save]");
     const profit = value.sell_qty > 0 ? profitOf(value) : null;
     if (profit == null) {
       sfx("check");
@@ -1371,9 +1382,9 @@ export async function render(root) {
   }
 
   let formSaving = false;
-  async function saveForm(mode = "all") {
+  async function saveForm() {
     if (formSaving || changing) return;
-    const parsed = readForm(mode);
+    const parsed = readForm();
     if (parsed.error) {
       showStatus(parsed.error, "error");
       return;
@@ -1385,7 +1396,8 @@ export async function render(root) {
     buttons.forEach((button) => button.disabled = true);
     try {
       showStatus("저장하는 중입니다.", "info");
-      const id = parsed.id ?? (mode === "buy" ? "" : form.dataset.editingId);
+      const saleOnly = isSaleOnly();
+      const id = parsed.id ?? form.dataset.editingId;
       const saved = await persistTrade(id, parsed.value);
       if (saved.error) {
         showStatus(saveError(saved.error), "error");
@@ -1393,9 +1405,13 @@ export async function render(root) {
       }
       form.dataset.editingId = "";
       title.textContent = "거래 추가";
-      cheer(mode, parsed.value);
+      cheer(parsed.value);
+      // 아이템과 옵션은 남기고 가격·개수만 비운다. 남겨 두면 이어서 판 값만 적고 저장할 때 방금 산 것이 또 저장된다.
+      for (const field of ["buy_price", "buy_qty", "sell_price", "sell_qty"]) form.elements[field].value = "";
+      paintSelection();
+      markClean();
       showStatus(
-        saved.merged ? "이름과 옵션이 같은 거래를 한 줄로 합쳤습니다." : mode === "sell" ? "이번 판매분을 저장했습니다." : id ? "거래를 수정했습니다." : "거래를 저장했습니다.",
+        saved.merged ? "이름과 옵션이 같은 거래를 한 줄로 합쳤습니다." : saleOnly ? "이번 판매분을 저장했습니다." : id ? "거래를 수정했습니다." : "거래를 저장했습니다.",
         "info",
       );
       await loadRows();
@@ -1414,7 +1430,18 @@ export async function render(root) {
     await saveForm();
   });
 
+  form.addEventListener("input", paintSaveHint);
+
   paintPicked();
   paintOptions();
+  markClean();
   await loadRows();
+  if (!root.isConnected) return;
+  const draft = readPageDraft("trades");
+  if (draft?.values && JSON.stringify(formValues()) === cleanForm) restoreDraft(draft);
+  keepPageDraft("trades", () => {
+    const values = formValues();
+    return JSON.stringify(values) !== cleanForm && Object.values(values).some((value) => value.trim())
+      ? { values, snapshot: currentItemSnapshot, editingId: form.dataset.editingId || "", selectedId } : null;
+  });
 }

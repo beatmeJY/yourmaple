@@ -1,5 +1,5 @@
-import { events, eventEnded } from "./events.js";
-import { navigate } from "./router.js";
+import { events, eventEnded, eventHref } from "./events.js";
+import { navigate, navigatePath } from "./router.js";
 import { sfx } from "./effects.js";
 import { escapeHtml } from "./format.js";
 import { categories, glyphInner, homeRoute } from "./routes.js";
@@ -23,7 +23,9 @@ const featureItems = () => [
       quick: Boolean(route.quick),
     })),
   ),
-  ...events.map(event => ({ ...event, category: "이벤트", hue: 295, glyph: "✦", eventStatus: eventEnded(event) ? "종료" : "진행 중" })),
+  // 메뉴에는 없고 헤더 위젯·주소로만 여는 화면
+  { id: "transport", label: "배 시간표 · 헬리오스탑", aliases: ["교통", "배 시간", "엘리베이터", "탑승", "출발", "오르비스", "루디브리엄"], category: "교통", hue: 210, glyph: "⚓", icon: "img/ship-icon.png" },
+  ...events.map(event => ({ glyph: "✦", ...event, href: event.homework ? eventHref(event) : "", category: "이벤트", hue: 295, eventStatus: eventEnded(event) ? "종료" : "진행 중" })),
 ];
 
 function normalize(text) {
@@ -34,7 +36,11 @@ export function searchFeatures(query) {
   const key = normalize(query);
   const items = featureItems();
   if (!key) return items;
-  return items.filter((item) => normalize(`${item.label}${item.category}${(item.aliases ?? []).join(" ")}${item.eventStatus ?? ""}`).includes(key));
+  // 이름이 맞는 기능을 별명·분류로 맞는 기능보다 먼저 보인다.
+  const named = (item) => normalize(item.label).includes(key);
+  return items
+    .filter((item) => named(item) || [item.category, item.eventStatus, ...(item.aliases ?? [])].some((text) => normalize(text).includes(key)))
+    .sort((left, right) => named(right) - named(left));
 }
 
 let active = 0;
@@ -53,7 +59,7 @@ function paint(results) {
   active = Math.min(active, results.length - 1);
   list.innerHTML = results
     .map(
-      (item, index) => `<button type="button" class="feature-search-item${index === active ? " is-active" : ""}" data-feature-go="${item.id}"${item.quick ? ' data-quick="true"' : ""} role="option" aria-selected="${index === active}" style="--hue:${item.hue}">
+      (item, index) => `<button type="button" class="feature-search-item${index === active ? " is-active" : ""}" data-feature-go="${item.id}"${item.href ? ` data-feature-href="${escapeHtml(item.href)}"` : ""}${item.quick ? ' data-quick="true"' : ""} role="option" aria-selected="${index === active}" style="--hue:${item.hue}">
         <span class="feature-search-glyph${item.icon ? " is-icon" : String(item.glyph).length > 1 ? " is-small" : ""}" aria-hidden="true">${item.icon ? glyphInner(item) : escapeHtml(item.glyph)}</span>
         <span class="feature-search-copy"><strong>${escapeHtml(item.label)}${item.eventStatus ? `<em class="feature-event-status">${item.eventStatus}</em>` : ""}</strong>${item.category ? `<span>${escapeHtml(item.category)}</span>` : ""}</span>
       </button>`,
@@ -89,7 +95,8 @@ function go(button) {
     document.querySelector(`[data-quick-nav="${button.dataset.featureGo}"]`)?.click();
     return;
   }
-  navigate(button.dataset.featureGo);
+  if (button.dataset.featureHref) navigatePath(button.dataset.featureHref);
+  else navigate(button.dataset.featureGo);
 }
 
 let wired = false;

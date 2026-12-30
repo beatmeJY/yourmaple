@@ -204,12 +204,14 @@ export function render(root) {
         <p class="cs-hint">장비를 펼치면 최종 옵션과 주문서별 결과를 볼 수 있어요. 이 브라우저에 저장되며 시도 전체 초기화로 지울 수 있어요.</p>
         <div data-attempts></div>
       </section>
+      <div class="cs-dock"><span data-dock-note></span><button type="button" data-dock-roll disabled>한 장 바르기</button></div>
     </div>
   `;
 
   const tooltip = root.querySelector("[data-tooltip]");
   const result = root.querySelector("[data-result]");
   const rollButton = root.querySelector("[data-roll]");
+  const dockButton = root.querySelector("[data-dock-roll]");
   const autoButton = root.querySelector("[data-auto]");
   const targetButton = root.querySelector("[data-target-run]");
   const targetStat = root.querySelector("[data-target-stat]");
@@ -479,6 +481,8 @@ export function render(root) {
   function paintButtons() {
     const can = Boolean(current) && current.slots > 0 && checkChaosTable(table).ok;
     rollButton.disabled = !can || Boolean(autoTimer);
+    dockButton.disabled = rollButton.disabled;
+    root.querySelector("[data-dock-note]").textContent = current ? `남은 횟수 ${current.slots}번` : "장비를 먼저 골라 주세요";
     autoButton.disabled = !can;
     autoButton.textContent = autoTimer && !autoTarget ? "멈추기" : "남은 횟수 모두 바르기";
     if (autoTimer) autoButton.disabled = Boolean(autoTarget);
@@ -900,7 +904,7 @@ export function render(root) {
       startItem();
       return;
     }
-    if (event.target.closest("[data-roll]") && !rollButton.disabled) {
+    if (event.target.closest("[data-roll], [data-dock-roll]") && !rollButton.disabled) {
       rollOnce();
       return;
     }

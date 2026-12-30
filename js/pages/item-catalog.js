@@ -13,6 +13,8 @@ import { sfx } from "../effects.js";
 import { equipmentJobs, equipmentParts, itemKinds, partGroups } from "../equipment-groups.js";
 
 const labels = Object.fromEntries(itemOptionFields.map(f => [f.key, f.label]));
+// 마지막으로 보던 목록 주소. 상세의 "← 아이템 목록"이 검색을 그대로 연다.
+let listAddress = "/items/";
 const text = v => escapeHtml(v == null || v === "" ? "미제공" : String(v));
 export async function render(root) {
   mountCatalogImageFallback(root);
@@ -26,7 +28,9 @@ export async function render(root) {
   void canReviewCatalog().then(allowed => {
     if (allowed && root.isConnected) root.querySelector(".ym-page-head").insertAdjacentHTML("beforeend", `<a class="mo-ghost" href="/catalog-review/">비공개 검토 보관함</a>`);
   });
-  let page = 0, loadId = 0, timer, counts = null;
+  let page = Math.max(0, (Number.parseInt(params.get("page") ?? "1", 10) || 1) - 1), loadId = 0, timer, counts = null;
+  const search = root.querySelector("[data-catalog-search]");
+  search.value = (params.get("q") ?? "").slice(0, 100);
   // 분류(2026-11-23): 종류 → 장비면 직업 5개 → 부위. 주소(?kind=&job=&part=&common=0)에 남겨 새로고침·공유해도 그대로.
   const filter = { kind: params.get("kind") ?? "", job: params.get("job") ?? "", part: params.get("part") ?? "", common: params.get("common") !== "0" };
   if (!itemKinds.some(k => k.key === filter.kind)) filter.kind = "";
@@ -38,8 +42,13 @@ export async function render(root) {
     const next = new URLSearchParams(location.search);
     for (const key of ["kind", "job", "part"]) { if (filter[key]) next.set(key, filter[key]); else next.delete(key); }
     if (filter.common) next.delete("common"); else next.set("common", "0");
+    // 검색어·쪽도 남겨 아이템을 보고 돌아왔을 때 그대로 이어 본다(2026-12-30).
+    const q = search.value.trim();
+    if (q) next.set("q", q); else next.delete("q");
+    if (page) next.set("page", String(page + 1)); else next.delete("page");
     const query = next.toString();
     history.replaceState(history.state, "", location.pathname + (query ? `?${query}` : ""));
+    listAddress = location.pathname + location.search;
   }
   const countOf = (group, key) => counts?.[group]?.[key];
   const countTag = n => n == null ? "" : `<small>${formatCount(n)}</small>`;
@@ -76,6 +85,7 @@ export async function render(root) {
   }
   async function load() {
     const request = ++loadId;
+    syncFilterAddress();
     const list = root.querySelector("[data-catalog-list]");
     list.innerHTML = `<p class="empty">아이템을 찾는 중입니다.</p>`;
     root.querySelectorAll(".catalog-pager button").forEach(b=>b.disabled=true);
@@ -121,7 +131,7 @@ const monsterHref = monster => monster.source_id ? `/monsters/${encodeURICompone
 // 아이템 번호로 공개 아이템을 찾아 상세를 그린다. 번호 검색은 이름 검색과 같은 함수를 쓴다(번호가 같으면 그 아이템).
 async function renderSlug(root, slug) {
   if (uuidPattern.test(slug)) return renderDetail(root, slug);
-  root.innerHTML = `<section class="catalog-page item-detail-page"><div class="catalog-detail-actions"><a class="catalog-back-link" href="/items/">← 아이템 목록</a></div><p class="empty" data-item-slug-status>아이템 정보를 불러오는 중입니다.</p></section>`;
+  root.innerHTML = `<section class="catalog-page item-detail-page"><div class="catalog-detail-actions"><a class="catalog-back-link" href="${escapeHtml(listAddress)}">← 아이템 목록</a></div><p class="empty" data-item-slug-status>아이템 정보를 불러오는 중입니다.</p></section>`;
   const result = await catalogRpc("catalog_search_items", { p_query: slug, p_page: 0 });
   if (!root.isConnected) return;
   const hit = (result.data?.rows ?? []).find(row => String(row.source_id) === slug);
@@ -156,7 +166,7 @@ function levelBadge(item) {
   return isEquipment(item) ? `<span class="catalog-item-lv is-free">Lv 제한 없음</span>` : "";
 }
 async function renderDetail(root,id) {
-  root.innerHTML = `<section class="catalog-page item-detail-page"><div class="catalog-detail-actions"><a class="catalog-back-link" href="/items/">← 아이템 목록</a><span class="catalog-detail-actions-gap"></span></div><div data-item-detail><p class="empty">아이템 정보를 불러오는 중입니다.</p></div></section>`;
+  root.innerHTML = `<section class="catalog-page item-detail-page"><div class="catalog-detail-actions"><a class="catalog-back-link" href="${escapeHtml(listAddress)}">← 아이템 목록</a><span class="catalog-detail-actions-gap"></span></div><div data-item-detail><p class="empty">아이템 정보를 불러오는 중입니다.</p></div></section>`;
   const result = await catalogRpc("catalog_item_detail", {p_id:id});
   if (!root.isConnected) return;
   const slot = root.querySelector("[data-item-detail]");

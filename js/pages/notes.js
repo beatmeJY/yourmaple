@@ -3,6 +3,7 @@ import { translateDbError } from "../db-error.js";
 import { BURST_COLORS, burstAt, paletteHue as hueOf, sfx } from "../effects.js";
 import { compareName, escapeHtml, formatCount } from "../format.js";
 import { matchesText } from "../filters.js";
+import { keepPageDraft, readPageDraft } from "../page-draft.js";
 import { getSupabase } from "../supabase-client.js";
 import { notify } from "../toast.js";
 
@@ -297,4 +298,17 @@ export async function render(root) {
 
   fillForm({ id: "" });
   await loadRows();
+  if (!root.isConnected) return;
+  // 저장하지 않고 다른 메뉴로 갔던 내용을 되살린다. 그 메모가 지워졌으면 새 메모로 둔다.
+  const draft = readPageDraft("notes");
+  if (draft && !dirty) {
+    fillForm({ ...draft, id: rows.some((row) => row.id === draft.id) ? draft.id : "" });
+    dirty = true;
+    paintList();
+    notify("저장하지 않은 메모를 되살렸어요.", "info", { label: "비우기", onClick: () => { fillForm({ id: "" }); paintList(); } });
+  }
+  keepPageDraft("notes", () => {
+    const value = Object.fromEntries(["title", "content", "category", "tags"].map((name) => [name, form.elements[name].value]));
+    return dirty && Object.values(value).some((text) => text.trim()) ? { ...value, id: selectedId } : null;
+  });
 }

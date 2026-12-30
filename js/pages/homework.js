@@ -136,6 +136,31 @@ function sameDay(left, right) {
   return new Date(left).toDateString() === new Date(right).toDateString();
 }
 
+// 로그인 전에는 빈 표 대신 어떻게 쓰는지 보이는 예시 표를 둔다(누를 수 없음, 2026-12-30).
+function guestSample() {
+  const people = [["예시 전사", 82, "18:20 가능", "5:42 뒤", 0.76], ["예시 궁수", 71, "", "", 1], ["예시 도적", 64, "21:05 가능", "8:27 뒤", 0.64]];
+  const tasks = [
+    { name: "파풀라투스", sub: "보스 · 입장 후 24시간", img: BOSS_ART.papulatus, order: [0, 1, 2] },
+    { name: "피아누스", sub: "보스 · 비늘 받은 뒤 7일", img: BOSS_ART.pianus, order: [1, 0], day: "1월 4일" },
+    { name: "자쿰", sub: "보스 · 입장 후 24시간", img: BOSS_ART.zakum, order: [1, 2] },
+  ];
+  return tasks.map((task, index) => {
+    const row = task.order.map((id) => people[id]);
+    const done = row.filter((person) => person[2]).length;
+    return `<section class="hw-card is-compact is-sample" style="--i:${index};--deg:${(done / row.length) * 360}deg;--card-w:${Math.max(290, row.length * 116 + 40)}px">
+      <header class="hw-card-head">
+        <span class="hw-card-icon"><img src="${escapeHtml(task.img)}" alt="" width="40" height="40" /></span>
+        <span class="hw-card-title"><strong>${escapeHtml(task.name)} 숙제표</strong><small>${escapeHtml(task.sub)}</small></span>
+        <span class="ym-badge">예시</span>
+      </header>
+      <div class="hw-tscroll"><div class="hw-table is-bare" style="--cols:${row.length}">
+        <div class="hw-trow is-head">${row.map(([name, level, at, , part]) => `<div class="hw-person ${at ? "is-wait" : "is-ready"}" style="--deg:${part * 360}deg"><span class="hw-ring"><span class="hw-ring-face"><span class="char-face is-letter">${escapeHtml(name.slice(3, 4))}</span></span></span><strong>${escapeHtml(name)}</strong><small>Lv.${level}</small></div>`).join("")}</div>
+        <div class="hw-trow">${row.map(([, , at, left]) => `<div class="hw-tcell"><span class="hw-cell${at ? " is-done" : ""}"><b>${at ? "✓" : ""}</b>${at ? `<small class="is-day">${task.day ?? "오늘"}</small><small class="is-at">${at}</small>` : `<small class="is-ready">지금 가능</small>`}</span><span class="hw-left">${at ? (task.day ? "5일 뒤" : left) : "기록 없음"}</span></div>`).join("")}</div>
+      </div></div>
+    </section>`;
+  }).join("");
+}
+
 export async function render(root) {
   root.innerHTML = `
     <div class="hw-page">
@@ -192,7 +217,10 @@ export async function render(root) {
       <dialog class="hw-alarm-dialog" data-alarm-dialog aria-labelledby="hw-alarm-title"><div class="hw-alarm-box" data-alarm-box></div></dialog>
     </div>
   `;
-  if (showGuestPreview(root, "로그인하고 숙제 기록하기")) return;
+  if (showGuestPreview(root, "로그인하고 숙제 기록하기")) {
+    root.querySelector("[data-cards]").innerHTML = guestSample();
+    return;
+  }
 
 
   const cardsBox = root.querySelector("[data-cards]");
@@ -219,7 +247,9 @@ export async function render(root) {
   const dojoUndo = new Map();
   let recordRows = new Map(); // characterId → [{ id, score, updated_at }] 무릉 화면 기록(개인·팀)
   let userId = "";
-  let tab = "all";
+  // 이벤트 보관함에서 ?tab=seasonal 로 바로 연다. 진행 중인 이벤트가 없으면 전체.
+  const wantedTab = new URLSearchParams(location.search).get("tab");
+  let tab = TABS.some((item) => item.id === wantedTab) && (wantedTab !== "seasonal" || seasonalHomework().length) ? wantedTab : "all";
   let loadId = 0;
   let painted = false;
   let seasonalCount = seasonalHomework().length;

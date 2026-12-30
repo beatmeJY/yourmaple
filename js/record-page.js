@@ -94,7 +94,7 @@ export async function renderRecords(root, options) {
   const title = root.querySelector("[data-form-title]");
   let rows = [];
   let loadId = 0;
-  let pageNumber = 0;
+  let pageNumber = options.initialPage ?? 0;
   let total = 0;
   let debounce;
   if (options.paginated) list.insertAdjacentHTML("afterend", `<nav class="catalog-pager" aria-label="목록 페이지"><button type="button" data-page-prev>이전</button><span data-page-info aria-live="polite"></span><button type="button" data-page-next>다음</button></nav>`);
@@ -366,6 +366,6 @@ export async function renderRecords(root, options) {
     await loadRows();
   });
 
-  if (options.bind) options.bind({ root, reload: loadRows, showStatus, repaint: refreshSearch, rows: () => rows, fillForm });
+  if (options.bind) options.bind({ root, reload: loadRows, showStatus, repaint: refreshSearch, redraw: paintList, rows: () => rows, fillForm });
   await loadRows();
 }

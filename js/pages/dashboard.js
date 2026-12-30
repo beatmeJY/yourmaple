@@ -75,6 +75,9 @@ async function loadCharacters(supabase) {
 const OPEN_TOOLS = [
   { id: "level-plan", glyph: "EXP", icon: "img/exp-coupon-3x.png", hue: 150, title: "레벨업 계산", text: "사냥터 효율과 쿠폰으로 목표 레벨까지 걸리는 시간" },
   { id: "maker", glyph: "◆", icon: "img/maker-icon.png", hue: 210, title: "보석 제작", text: "보석 제작 단계별 비용과 기대 이익" },
+  { id: "potions", glyph: "물", icon: "https://maplestory.io/api/gms/100/item/2000000/icon?resize=2", hue: 15, title: "물약 효율", text: "회복 1당 메소 순위와 펫 물약 세팅" },
+  { id: "chaos-scroll", glyph: "⚒", icon: "img/chaos-scroll.png", hue: 285, title: "혼돈의 주문서", text: "한 장씩 발라 보는 시뮬레이터와 누적 비용" },
+  { id: "meso-point", glyph: "₩", icon: "https://maplestory.io/api/gms/200/item/5680148/icon?resize=2", hue: 55, title: "메포 비율 계산", text: "포인트 상품을 메소·현금으로 바꿔 비교" },
   { id: "dojo", glyph: "武", icon: "img/dojo-icon.png", hue: 25, title: "무릉도장 루트", text: "구간 기록으로 검은 허리띠까지 가장 빠른 루트" },
 ];
 
@@ -91,7 +94,7 @@ function renderGuest(root) {
           <p class="ym-guest-legal">만 14세 이상만 로그인할 수 있어요. 계속하면 <a href="./terms.html">이용약관</a>과 <a href="./privacy.html">개인정보 처리방침</a>에 동의합니다.</p>
         </section>
         <section class="ym-home-panel ym-glass ym-home-features">
-          <header class="ym-home-head"><h2>모든 기능</h2><span>🔒 = 로그인하면 열려요</span></header>
+          <header class="ym-home-head"><h2>모든 기능</h2><span>내 기록을 남길 때만 로그인하면 돼요</span></header>
           <div class="ym-feature-grid">${categories.map(featureTile).join("")}</div>
         </section>
       </div>

@@ -710,7 +710,7 @@ const RPCS = {
     const rows=mockNpcs().map(n=>{const at=placed(n);const quests=new Set([...npcQuests(n.source_id,"start_npc"),...npcQuests(n.source_id,"end_npc")].map(x=>x.source_id));
       return {source_id:n.source_id,name:n.name,v:n.image_v,name_source:n.name_source,map_count:at.length,quest_count:quests.size,first_map:at[0]?{source_id:at[0].source_id,name:at[0].name,street_name:at[0].street_name}:null,_maps:at};})
       .filter(n=>!q||norm(n.name).includes(q)||String(n.source_id)===String(p_query).trim()||n._maps.some(m=>norm(m.name).includes(q)||norm(m.street_name).includes(q)))
-      .sort((a,b)=>(a.map_count===0)-(b.map_count===0)||(norm(b.name)===q)-(norm(a.name)===q)||a.name.localeCompare(b.name)||a.source_id-b.source_id);
+      .sort((a,b)=>!/[가-힣]/.test(a.name)-!/[가-힣]/.test(b.name)||(a.map_count===0)-(b.map_count===0)||(norm(b.name)===q)-(norm(a.name)===q)||a.name.localeCompare(b.name)||a.source_id-b.source_id);
     return {rows:rows.slice(p_page*24,p_page*24+24).map(({_maps,...n})=>n),total:rows.length,revision:1};
   },
   catalog_npc_detail({p_source_id}={}) {

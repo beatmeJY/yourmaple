@@ -531,7 +531,7 @@ export async function render(root) {
       return;
     }
     if (!hunts.length) {
-      huntList.innerHTML = `<p class="hu-empty">사냥 기록이 없습니다. 타이머로 재거나 "직접 적기"로 1시간 기준 기록을 남겨 보세요.</p>`;
+      huntList.innerHTML = `<p class="hu-empty">사냥 기록이 없습니다. 위 타이머로 재거나, 사냥한 시간과 얻은 EXP·메소를 적고 기록을 남겨 보세요.</p>`;
       return;
     }
     if ((pickedFamily || pickedJobKey) && !recordHunts().length) {
