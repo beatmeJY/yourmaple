@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { transportState, transportTime, transportCountdown } from "./transport-calc.js";
+import { transportRange, transportState, transportTime, transportCountdown } from "./transport-calc.js";
 const at = (minute, seconds = 0) => Date.parse(`2026-10-21T12:${String(minute).padStart(2, "0")}:${String(seconds).padStart(2, "0")}+09:00`);
 const labels = ["내려감 출발", "올라감 출발 대기", "올라감 출발", "내려감 출발 대기"];
 for (let minute = 0; minute < 60; minute += 1) {
@@ -16,6 +16,17 @@ for (let minute = 0; minute < 60; minute += 1) {
     assert.equal(ship.departsAt - ship.closesAt, 60_000);
     assert.equal(ship.departsAt - ship.boardingAt, 300_000);
   }
+}
+// 헬리오스탑 탑승 시간: 올라가는 것은 45~46분에 타서 46분 출발, 내려가는 것은 47~48분에 타서 48분 출발
+const lift = transportState(at(45)).helios;
+assert.equal(lift.waiting && lift.direction, "up");
+assert.equal(transportRange(lift.upFrom, lift.upAt), "12:45 ~ 12:46");
+assert.equal(transportRange(lift.downFrom, lift.downAt), "12:47 ~ 12:48");
+assert.equal(transportRange(transportState(at(46)).helios.upFrom, transportState(at(46)).helios.upAt), "12:49 ~ 12:50", "막 떠났으면 다음 것");
+for (let minute = 0; minute < 60; minute += 1) {
+  const { helios } = transportState(at(minute, 30));
+  const inside = [["up", helios.upFrom, helios.upAt], ["down", helios.downFrom, helios.downAt]].filter(([, from, to]) => at(minute, 30) >= from && at(minute, 30) < to);
+  assert.deepEqual(inside.map(([way]) => way), helios.waiting ? [helios.direction] : [], "탑승 시간 안일 때만 탑승 가능");
 }
 assert.equal(transportState(at(4, 59) + 999).ship.phase, "waiting");
 assert.equal(transportState(at(5)).ship.phase, "boarding");

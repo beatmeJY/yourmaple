@@ -77,7 +77,7 @@ const OPEN_TOOLS = [
   { id: "maker", glyph: "◆", icon: "img/maker-icon.png", hue: 210, title: "보석 제작", text: "보석 제작 단계별 비용과 기대 이익" },
   { id: "potions", glyph: "물", icon: "https://maplestory.io/api/gms/100/item/2000000/icon?resize=2", hue: 15, title: "물약 효율", text: "회복 1당 메소 순위와 펫 물약 세팅" },
   { id: "chaos-scroll", glyph: "⚒", icon: "img/chaos-scroll.png", hue: 285, title: "혼돈의 주문서", text: "한 장씩 발라 보는 시뮬레이터와 누적 비용" },
-  { id: "meso-point", glyph: "₩", icon: "https://maplestory.io/api/gms/200/item/5680148/icon?resize=2", hue: 55, title: "메포 비율 계산", text: "포인트 상품을 메소·현금으로 바꿔 비교" },
+  { id: "meso-point", glyph: "₩", icon: "https://maplestory.io/api/gms/200/item/5680148/icon?resize=2", hue: 55, title: "메포 비율 계산", text: "캐시템·메소, 충전과 현금 거래 중 이득인 쪽" },
   { id: "dojo", glyph: "武", icon: "img/dojo-icon.png", hue: 25, title: "무릉도장 루트", text: "구간 기록으로 검은 허리띠까지 가장 빠른 루트" },
 ];
 

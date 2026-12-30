@@ -4,21 +4,34 @@ import { translateDbError } from "../db-error.js";
 import { notify } from "../toast.js";
 import { burstAt, sfx } from "../effects.js";
 import { isLoggedIn, requireLogin, restoreFields, snapshotFields, takeDraft } from "../session.js";
-import { cashForMeso, cashMesoPer10k, exchangeWonPer1m, mesoForCash, mesoShort, pointValue } from "../meso-point-calc.js";
+import { buyPoints, cashForMeso, cashMesoPer10k, exchangeWonPer1m, mesoForCash, mesoShort, sellMeso } from "../meso-point-calc.js";
 
 // 현금·메소·포인트 계산기(2026-11-28 사용자 요청).
-// 주인공: 상품 포인트 가격 → 게임 내 교환 기준 메소 / 현금 거래 기준 메소 → 차이.
+// 세 상황 중 하나를 고르면 두 방법을 비교해 이득인 쪽과 이득 금액을 먼저 보인다(2026-12-30 사용자 요청).
+//   캐시템 살 때: 직접 충전 / 거래소에서 메소로 포인트 사기 · 메소 살 때: 충전한 포인트를 팔기 / 현금 거래 · 메소 팔 때: 포인트 사기 / 현금 거래
 // 시세 두 개는 사용자가 적는다(자동 수집 없음). 로그인하면 시세를 기록하고 다시 불러올 수 있다(sql/082).
 // 입력값은 이 기기에도 기억한다(편의용).
 const ROUTE = "meso-point";
 const STORE_KEY = "maple-note-meso-point";
-const POINT_PRESETS = [1000, 3000, 5000, 10000, 30000];
+const TABS = [
+  { id: "item", label: "캐시템 살 때", hint: "충전 vs 메소로 포인트" },
+  { id: "buy", label: "메소 살 때", hint: "월드코인 vs 현금" },
+  { id: "sell", label: "메소 팔 때", hint: "포인트 vs 현금" },
+];
+const MESO_PRESETS = [["1억", 100000000], ["3억", 300000000], ["5억", 500000000], ["10억", 1000000000]];
+const PRESETS = {
+  points: [["고순돌 900", 900, "https://maplestory.io/api/gms/83/item/5041000/icon"], ["1,000", 1000], ["3,000", 3000], ["5,000", 5000], ["10,000", 10000]],
+  meso: MESO_PRESETS,
+  won: [["1만원", 10000], ["3만원", 30000], ["5만원", 50000], ["10만원", 100000]],
+  sell: MESO_PRESETS,
+};
 const LIMITS = {
   points: { label: "포인트 가격", max: 100000000n },
   exchange: { label: "게임 내 교환 시세", max: 1000000000000n },
   cash: { label: "현금 거래 시세", max: 1000000n },
-  meso: { label: "원하는 메소", max: 10n ** 15n },
-  won: { label: "가진 현금", max: 10n ** 10n },
+  meso: { label: "살 메소", max: 10n ** 15n },
+  won: { label: "쓸 돈", max: 10n ** 10n },
+  sell: { label: "팔 메소", max: 10n ** 15n },
 };
 
 function loadStore() {
@@ -47,8 +60,61 @@ function readField(key, value) {
 }
 
 const grouped = (value) => String(value).replace(/\D/g, "").replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-const exact = (value) => (value == null ? "" : `${formatCount(value)} 메소`);
-const wonText = (value) => (value == null ? "-" : `${value.toLocaleString("ko-KR", { maximumFractionDigits: 2 })}원`);
+const wonText = (value) => `${formatCount(value)}원`;
+const abs = (value) => (value < 0n ? -value : value);
+
+/** 두 방법 비교. better = 이득인 쪽 번호(0·1), 같으면 -1, 시세가 없으면 null */
+function pick(first, second, want) {
+  if (first == null || second == null) return null;
+  if (first === second) return -1;
+  return (first < second) === (want === "low") ? 0 : 1;
+}
+
+/** 지금 상황의 결과: 카드 두 장과 결론. 시세가 비면 그 카드만 비워 둔다. */
+function buildResult(tab, amountKey, amount, rates) {
+  if (tab === "item") {
+    const r = buyPoints(amount, rates);
+    const coins = (Number(amount) * 1400) / 10000;
+    const better = pick(r.won, r.mesoWon, "low");
+    return {
+      better,
+      gain: r.saving == null ? "" : wonText(abs(r.saving)),
+      verdict: ["직접 충전하세요", "거래소에서 메소로 사세요"],
+      cards: [
+        { kind: "charge", label: "직접 충전", value: formatCount(r.won), unit: "원", sub: `월드코인 ${coins.toLocaleString("ko-KR", { maximumFractionDigits: 1 })}개` },
+        { kind: "point", label: "거래소에서 메소로 포인트 사기", need: "exchange", value: r.meso != null ? mesoShort(r.meso) : null, unit: "메소", sub: r.mesoWon != null ? `현금으로 치면 ${wonText(r.mesoWon)}` : r.meso != null ? "메소 현금 시세를 적으면 원으로도 보여요" : "" },
+      ],
+      extra: r.cashMeso == null ? "" : `충전할 <b>${wonText(r.won)}</b>으로 현금 거래를 하면 <b>${escapeHtml(mesoShort(r.cashMeso))} 메소</b>${
+        r.left == null ? "예요." : r.left === 0n ? "라 포인트 값과 딱 같아요." : r.left > 0n ? `. 포인트를 사고도 <b class="is-good">${escapeHtml(mesoShort(r.left))} 메소</b>가 남아요.` : `. 포인트를 사기에는 <b class="is-bad">${escapeHtml(mesoShort(-r.left))} 메소</b>가 모자라요.`}`,
+    };
+  }
+  if (tab === "buy") {
+    const byMeso = amountKey === "meso";
+    const r = byMeso ? cashForMeso(amount, rates) : mesoForCash(amount, rates);
+    const show = (value) => (value == null ? null : byMeso ? formatCount(value) : mesoShort(value));
+    const points = r.points != null ? `${formatCount(r.points)}포인트를 거래소에 팔기` : "";
+    return {
+      better: pick(r.viaPoint, r.viaCash, byMeso ? "low" : "high"),
+      gain: r.viaPoint == null || r.viaCash == null ? "" : byMeso ? wonText(abs(r.viaPoint - r.viaCash)) : `${mesoShort(abs(r.viaPoint - r.viaCash))} 메소`,
+      verdict: ["월드코인을 충전해 포인트를 파세요", "현금 거래로 사세요"],
+      cards: [
+        { kind: "point", label: "월드코인 충전 → 포인트 팔기", need: "exchange", value: show(r.viaPoint), unit: byMeso ? "원" : "메소", sub: points },
+        { kind: "cash", label: "현금 거래로 메소 사기", need: "cash", value: show(r.viaCash), unit: byMeso ? "원" : "메소", sub: rates.cash != null ? `100만 메소당 ${wonText(rates.cash)}` : "" },
+      ],
+    };
+  }
+  const r = sellMeso(amount, rates);
+  return {
+    better: pick(r.pointWon, r.viaCash, "high"),
+    gain: r.pointWon == null || r.viaCash == null ? "" : wonText(abs(r.pointWon - r.viaCash)),
+    verdict: ["메소로 포인트를 사세요", "현금 거래로 파세요"],
+    cards: [
+      { kind: "point", label: "메소로 포인트 사기", need: "exchange", value: r.points != null ? formatCount(r.points) : null, unit: "포인트", sub: r.pointWon != null ? `직접 충전하면 ${wonText(r.pointWon)}어치` : "" },
+      { kind: "cash", label: "현금 받고 팔기", need: "cash", value: r.viaCash != null ? formatCount(r.viaCash) : null, unit: "원", sub: rates.cash != null ? `100만 메소당 ${wonText(rates.cash)}` : "" },
+    ],
+    extra: "포인트는 현금으로 되돌릴 수 없어요. 캐시템을 살 계획이 있을 때 포인트 쪽이 이득이에요.",
+  };
+}
 
 function formatWhen(value) {
   const date = new Date(value);
@@ -71,7 +137,16 @@ export function render(root) {
   let historyError = "";
   let loadId = 0;
   let saving = false;
-  let prevKey = "";
+  let tab = TABS.some((item) => item.id === stored.tab) ? stored.tab : "item";
+  let buyBy = stored.buyBy === "won" ? "won" : "meso"; // 메소 살 때: 살 메소로 / 쓸 돈으로
+  const amountField = (key, label, unit, fallback) => `
+    <div class="mpc-amount" data-amount="${key}">
+      <label class="mpc-field is-point"><span>${label}</span>
+        <span class="mpc-input-wrap"><input data-field="${key}" inputmode="numeric" autocomplete="off" value="${escapeHtml(initial(key) || fallback)}" /><em>${unit}</em></span></label>
+      <div class="mpc-presets" role="group" aria-label="${label} 바로 고르기">${PRESETS[key]
+        .map(([text, value, icon]) => `<button type="button" class="mpc-chip" data-preset="${value}" data-preset-field="${key}">${icon ? `<img src="${icon}" alt="" width="20" height="20" decoding="async" />` : ""}${text}</button>`)
+        .join("")}</div>
+    </div>`;
 
   root.innerHTML = `
     <div class="mpc-page">
@@ -79,80 +154,53 @@ export function render(root) {
         <span class="mpc-head-art" aria-hidden="true"><img src="https://maplestory.io/api/gms/200/item/5680148/icon?resize=2" alt="" width="44" height="44" decoding="async" /></span>
         <div class="mpc-head-copy">
           <p class="mpc-kicker">현금 · 메소 · 메이플포인트</p>
-          <h1>포인트 상품, 메소로 얼마?</h1>
-          <p>상품의 포인트 가격을 <b>게임 내 교환</b>과 <b>현금 거래</b> 두 기준의 메소로 바꿔 비교해요.</p>
+          <h1>어느 쪽이 이득일까?</h1>
+          <p>시세 두 개를 적고 상황을 고르면 <b>이득인 방법</b>을 바로 알려 줘요.</p>
         </div>
       </header>
 
-      <section class="mpc-hero ym-glass" aria-label="포인트 가격 비교">
-        <div class="mpc-input-row">
-          <label class="mpc-field is-point">
-            <span>상품 포인트 가격</span>
-            <span class="mpc-input-wrap"><input data-field="points" inputmode="numeric" autocomplete="off" placeholder="예: 5,000" value="${escapeHtml(initial("points") || "5,000")}" aria-describedby="mpc-point-won" /><em>포인트</em></span>
-          </label>
-          <div class="mpc-presets" role="group" aria-label="자주 쓰는 포인트">
-            ${POINT_PRESETS.map((value) => `<button type="button" class="mpc-chip" data-preset="${value}">${formatCount(value)}</button>`).join("")}
-          </div>
-        </div>
-        <p class="mpc-won" id="mpc-point-won" data-point-won></p>
-
-        <div class="mpc-compare" data-compare>
-          <article class="mpc-card is-exchange">
-            <span class="mpc-card-label"><i aria-hidden="true">⇄</i>게임 내 교환으로</span>
-            <strong class="mpc-card-value" data-out="exchange">-</strong>
-            <span class="mpc-card-exact" data-out-exact="exchange"></span>
-            <span class="mpc-bar" aria-hidden="true"><i data-bar="exchange"></i></span>
-          </article>
-          <article class="mpc-card is-cash">
-            <span class="mpc-card-label"><i aria-hidden="true">₩</i>현금 거래로</span>
-            <strong class="mpc-card-value" data-out="cash">-</strong>
-            <span class="mpc-card-exact" data-out-exact="cash"></span>
-            <span class="mpc-bar" aria-hidden="true"><i data-bar="cash"></i></span>
-          </article>
-        </div>
-        <div class="mpc-diff" data-diff aria-live="polite"></div>
-      </section>
-
       <section class="mpc-rates ym-glass" aria-label="시세">
-        <div class="mpc-section-head">
-          <h2>시세 <small>직접 적어요</small></h2>
-          <button type="button" class="mpc-history-btn" data-open-history>기록 <b data-history-count>0</b>개</button>
-        </div>
         <div class="mpc-rate-grid">
           <label class="mpc-rate is-exchange">
-            <span class="mpc-rate-title">게임 내 교환</span>
+            <span class="mpc-rate-title">거래소 포인트 시세</span>
             <span class="mpc-rate-line">1만 포인트당 <span class="mpc-input-wrap is-small"><input data-field="exchange" inputmode="numeric" autocomplete="off" placeholder="예: 30,000,000" value="${escapeHtml(initial("exchange"))}" /></span> 메소</span>
             <small class="mpc-rate-hint" data-rate-hint="exchange"></small>
           </label>
           <label class="mpc-rate is-cash">
-            <span class="mpc-rate-title">유저 현금 거래</span>
+            <span class="mpc-rate-title">메소 현금 시세</span>
             <span class="mpc-rate-line">100만 메소당 <span class="mpc-input-wrap is-small"><input data-field="cash" inputmode="numeric" autocomplete="off" placeholder="예: 300" value="${escapeHtml(initial("cash"))}" /></span> 원</span>
             <small class="mpc-rate-hint" data-rate-hint="cash"></small>
           </label>
+        </div>
+      </section>
+
+      <section class="mpc-hero ym-glass" aria-label="방법 비교">
+        <div class="mpc-tabs" role="group" aria-label="상황 고르기">${TABS.map((item) => `<button type="button" class="mpc-tab" data-tab="${item.id}"><b>${item.label}</b><small>${item.hint}</small></button>`).join("")}</div>
+        <div class="mpc-by" data-buy-by role="group" aria-label="무엇으로 계산할까요">
+          <button type="button" class="mpc-chip" data-by="meso">살 메소로</button><button type="button" class="mpc-chip" data-by="won">쓸 돈으로</button>
+        </div>
+        ${amountField("points", "캐시템 포인트 가격", "포인트", "900")}
+        ${amountField("meso", "살 메소", "메소", "100,000,000")}
+        ${amountField("won", "쓸 돈", "원", "10,000")}
+        ${amountField("sell", "팔 메소", "메소", "100,000,000")}
+        <p class="mpc-reading" data-reading></p>
+        <div class="mpc-verdict" data-verdict aria-live="polite"></div>
+        <div class="mpc-compare" data-compare></div>
+        <p class="mpc-extra" data-extra></p>
+      </section>
+
+      <section class="mpc-rates ym-glass" aria-label="시세 기록">
+        <div class="mpc-section-head">
+          <h2>시세 기록</h2>
+          <button type="button" class="mpc-history-btn" data-open-history>기록 <b data-history-count>0</b>개</button>
         </div>
         <div class="mpc-save-row">
           <input class="mpc-memo" data-field-memo maxlength="100" autocomplete="off" placeholder="메모 (선택)" aria-label="시세 메모" />
           <button type="button" class="mpc-save" data-save-rate>시세 기록</button>
         </div>
         <p class="mpc-last" data-last-rate></p>
-        <p class="mpc-base">기준: 월드코인 1개 = 7.5원 · 1만 포인트 = 1,400 월드코인 = 10,500원</p>
       </section>
-
-      <section class="mpc-extra" aria-label="더 계산하기">
-        <div class="mpc-tool ym-glass">
-          <h2>원하는 메소에 드는 현금</h2>
-          <label class="mpc-field"><span class="mpc-input-wrap"><input data-field="meso" inputmode="numeric" autocomplete="off" placeholder="예: 100,000,000" value="${escapeHtml(initial("meso") || "100,000,000")}" /><em>메소</em></span></label>
-          <p class="mpc-reading" data-reading="meso"></p>
-          <div class="mpc-routes" data-routes="meso"></div>
-        </div>
-        <div class="mpc-tool ym-glass">
-          <h2>가진 현금으로 얻는 메소</h2>
-          <label class="mpc-field"><span class="mpc-input-wrap"><input data-field="won" inputmode="numeric" autocomplete="off" placeholder="예: 10,000" value="${escapeHtml(initial("won") || "10,000")}" /><em>원</em></span></label>
-          <p class="mpc-reading" data-reading="won"></p>
-          <div class="mpc-routes" data-routes="won"></div>
-        </div>
-      </section>
-      <p class="mpc-note">포인트는 필요한 만큼 살 수 있다고 보고 계산해요(묶음 단위·수수료 없음). 얻는 메소는 소수점 아래를 버리고, 필요한 현금은 1원 단위로 올려요.</p>
+      <p class="mpc-note">월드코인 1개 = 7.5원, 1만 포인트 = 1,400 월드코인 = 10,500원 기준이에요. 거래소 수수료 5%는 어느 방법이든 똑같이 떼서 빼고 비교했어요. 포인트는 필요한 만큼 살 수 있다고 봐요.</p>
 
       <dialog class="belt-history-dialog mpc-dialog" data-history-dialog>
         <div class="belt-history-head">
@@ -182,81 +230,46 @@ export function render(root) {
     return { values, errors };
   }
 
-  function paintRoutes(key, result, better) {
-    const box = root.querySelector(`[data-routes="${key}"]`);
-    const unit = key === "meso" ? "원" : " 메소";
-    const show = (value) => (value == null ? null : key === "meso" ? `${formatCount(value)}원` : `${mesoShort(value)} 메소`);
-    const routes = [
-      { id: "cash", label: "현금 거래로 바로", value: result.viaCash, sub: "" },
-      { id: "point", label: "포인트 사서 교환", value: result.viaPoint, sub: result.points != null ? `${formatCount(result.points)} 포인트` : "" },
-    ];
-    const best = routes.filter((route) => route.value != null).sort((a, b) => (better === "low" ? (a.value < b.value ? -1 : 1) : a.value > b.value ? -1 : 1))[0];
-    const tie = routes.every((route) => route.value != null) && routes[0].value === routes[1].value;
-    box.innerHTML = routes
-      .map((route) => {
-        const text = show(route.value);
-        const isBest = !tie && best && route.id === best.id && routes.every((item) => item.value != null);
-        return `<div class="mpc-route is-${route.id}${isBest ? " is-best" : ""}">
-          <span class="mpc-route-label">${route.label}${isBest ? `<em>${better === "low" ? "더 쌈" : "더 많음"}</em>` : ""}</span>
-          <b>${text ? escapeHtml(text) : '<span class="mpc-need">시세를 적어 주세요</span>'}</b>
-          ${route.sub ? `<small>${escapeHtml(route.sub)}</small>` : key === "won" && route.value != null ? `<small>${escapeHtml(formatCount(route.value))}${unit}</small>` : ""}
-        </div>`;
-      })
-      .join("");
-  }
-
   function update({ animate = false } = {}) {
     const { values, errors } = readAll();
     const rates = { exchange: values.exchange, cash: values.cash };
-    saveStore({ points: field("points").value, exchange: field("exchange").value, cash: field("cash").value, meso: field("meso").value, won: field("won").value });
+    saveStore({ tab, buyBy, ...Object.fromEntries(Object.keys(LIMITS).map((key) => [key, field(key).value])) });
+    const amountKey = { item: "points", buy: buyBy, sell: "sell" }[tab];
+    const amount = values[amountKey];
 
-    // 포인트 → 원
-    const wonBox = root.querySelector("[data-point-won]");
-    if (errors.points) wonBox.innerHTML = `<span class="mpc-error">${escapeHtml(errors.points)}</span>`;
-    else if (values.points == null) wonBox.textContent = "포인트 가격을 적어 주세요.";
-    else {
-      const value = pointValue(values.points, rates);
-      const coins = (Number(values.points) * 1400) / 10000;
-      wonBox.innerHTML = `= <b>${escapeHtml(wonText(value.won))}</b><span>월드코인 ${escapeHtml(coins.toLocaleString("ko-KR", { maximumFractionDigits: 1 }))}개</span>`;
-    }
-    for (const button of root.querySelectorAll("[data-preset]")) button.setAttribute("aria-pressed", String(values.points != null && BigInt(button.dataset.preset) === values.points));
+    for (const button of root.querySelectorAll("[data-tab]")) button.setAttribute("aria-pressed", String(button.dataset.tab === tab));
+    for (const button of root.querySelectorAll("[data-by]")) button.setAttribute("aria-pressed", String(button.dataset.by === buyBy));
+    root.querySelector("[data-buy-by]").hidden = tab !== "buy";
+    for (const box of root.querySelectorAll("[data-amount]")) box.hidden = box.dataset.amount !== amountKey;
+    for (const button of root.querySelectorAll(`[data-preset-field="${amountKey}"]`)) button.setAttribute("aria-pressed", String(amount != null && BigInt(button.dataset.preset) === amount));
+    const reading = root.querySelector("[data-reading]");
+    reading.innerHTML = errors[amountKey] ? `<span class="mpc-error">${escapeHtml(errors[amountKey])}</span>` : amount != null && LIMITS[amountKey].max === 10n ** 15n ? `${escapeHtml(mesoShort(amount))} 메소` : "";
 
-    // 두 기준 메소 가치
-    const value = values.points != null ? pointValue(values.points, rates) : null;
-    const outputs = { exchange: value?.exchangeMeso ?? null, cash: value?.cashMeso ?? null };
-    const top = [outputs.exchange, outputs.cash].filter((item) => item != null).reduce((a, b) => (a > b ? a : b), 0n);
-    for (const key of ["exchange", "cash"]) {
-      const out = outputs[key];
-      const card = root.querySelector(`.mpc-card.is-${key}`);
-      const hasRate = rates[key] != null;
-      card.classList.toggle("is-empty", out == null);
-      root.querySelector(`[data-out="${key}"]`).innerHTML = out != null ? `${escapeHtml(mesoShort(out))}<small>메소</small>` : `<span class="mpc-need">${hasRate ? "-" : "시세를 적어 주세요"}</span>`;
-      root.querySelector(`[data-out-exact="${key}"]`).textContent = out != null && out >= 10000n ? exact(out) : "";
-      const bar = root.querySelector(`[data-bar="${key}"]`);
-      bar.style.setProperty("--w", out != null && top > 0n ? `${Number((out * 1000n) / top) / 10}%` : "0%");
-      const winner = outputs.exchange != null && outputs.cash != null && out === top && outputs.exchange !== outputs.cash;
-      card.classList.toggle("is-more", winner);
-    }
-
-    // 차이(주인공)
-    const diffBox = root.querySelector("[data-diff]");
-    if (value?.diff != null) {
-      const abs = value.diff < 0n ? -value.diff : value.diff;
-      const bigger = value.diff > 0n ? "현금 거래" : "게임 내 교환";
-      const smaller = value.diff > 0n ? "게임 내 교환" : "현금 거래";
-      const percent = value.diff > 0n ? value.rate : Number((abs * 10000n) / value.cashMeso) / 100;
-      const key = `${values.points}:${rates.exchange}:${rates.cash}`;
-      diffBox.className = `mpc-diff is-${value.diff === 0n ? "same" : value.diff > 0n ? "cash" : "exchange"}${animate || key !== prevKey ? " is-pop" : ""}`;
-      prevKey = key;
-      diffBox.innerHTML = value.diff === 0n
-        ? `<span class="mpc-diff-label">두 기준이 같아요</span><strong>차이 없음</strong>`
-        : `<span class="mpc-diff-label">두 기준 차이</span>
-           <strong>${escapeHtml(mesoShort(abs))}<small>메소</small></strong>
-           <span class="mpc-diff-copy"><b>${bigger}</b> 기준이 ${escapeHtml(percent.toLocaleString("ko-KR", { maximumFractionDigits: 2 }))}% 더 커요 · ${smaller} 기준이 ${escapeHtml(mesoShort(abs))} 적어요</span>
-           ${abs >= 10000n ? `<small class="mpc-diff-exact">${escapeHtml(formatCount(abs))} 메소</small>` : ""}`;
+    const verdict = root.querySelector("[data-verdict]");
+    const compare = root.querySelector("[data-compare]");
+    const extra = root.querySelector("[data-extra]");
+    const result = amount != null ? buildResult(tab, amountKey, amount, rates) : null;
+    compare.innerHTML = (result?.cards ?? [])
+      .map((card, index) => {
+        const best = result.better === index;
+        return `<article class="mpc-card is-${card.kind}${best ? " is-best" : ""}">
+          <span class="mpc-card-label">${card.label}${best ? `<em>${escapeHtml(result.gain)} 이득</em>` : ""}</span>
+          <strong class="mpc-card-value">${card.value != null ? `${escapeHtml(card.value)}<small>${card.unit}</small>` : `<button type="button" class="mpc-need" data-need="${card.need}">${card.need === "cash" ? "메소 현금 시세" : "거래소 포인트 시세"}를 적어 주세요 ↑</button>`}</strong>
+          <span class="mpc-card-sub">${escapeHtml(card.sub)}</span>
+        </article>`;
+      })
+      .join("");
+    extra.innerHTML = result?.extra ?? "";
+    extra.hidden = !result?.extra;
+    if (!result || result.better == null) {
+      verdict.className = "mpc-verdict is-wait";
+      verdict.innerHTML = `<span>${!result ? "금액을 적어 주세요." : "위의 시세 두 개를 적으면 이득인 방법을 알려 줘요."}</span>`;
+    } else if (result.better === -1) {
+      verdict.className = "mpc-verdict is-wait";
+      verdict.innerHTML = "<strong>두 방법이 같아요</strong>";
     } else {
-      diffBox.className = "mpc-diff is-wait";
-      diffBox.innerHTML = `<span class="mpc-diff-label">두 기준 차이</span><span class="mpc-diff-copy">${errors.exchange || errors.cash || errors.points ? escapeHtml(errors.exchange || errors.cash || errors.points) : "포인트 가격과 아래 시세 두 개를 적으면 차이를 보여 줘요."}</span>`;
+      verdict.className = `mpc-verdict is-${result.cards[result.better].kind}${animate ? " is-pop" : ""}`;
+      verdict.innerHTML = `<span>지금 시세라면</span><strong>${result.verdict[result.better]}</strong><b>${escapeHtml(result.gain)} 이득</b>`;
     }
 
     // 시세 보조 문구: 서로 다른 단위로 바꿔 보기
@@ -265,7 +278,7 @@ export function render(root) {
       ? `<span class="mpc-error">${escapeHtml(errors.exchange)}</span>`
       : rates.exchange != null
         ? `${escapeHtml(mesoShort(rates.exchange))} 메소 · 현금으로 치면 100만당 ${escapeHtml(exchangeWonPer1m(rates.exchange).toLocaleString("ko-KR"))}원`
-        : "게임 안에서 1만 포인트를 메소로 바꾸는 값";
+        : "거래소에서 1만 포인트를 사고파는 메소";
     const cashHint = root.querySelector('[data-rate-hint="cash"]');
     cashHint.innerHTML = errors.cash
       ? `<span class="mpc-error">${escapeHtml(errors.cash)}</span>`
@@ -273,17 +286,6 @@ export function render(root) {
         ? `1만 포인트 값(10,500원)이면 ${escapeHtml(mesoShort(cashMesoPer10k(rates.cash)))} 메소`
         : "유저끼리 메소를 사고파는 값";
 
-    // 추가 계산
-    for (const key of ["meso", "won"]) {
-      const reading = root.querySelector(`[data-reading="${key}"]`);
-      reading.innerHTML = errors[key] ? `<span class="mpc-error">${escapeHtml(errors[key])}</span>` : values[key] != null ? (key === "meso" ? `${escapeHtml(mesoShort(values[key]))} 메소` : `${escapeHtml(formatCount(values[key]))}원`) : "";
-      if (values[key] == null) {
-        root.querySelector(`[data-routes="${key}"]`).innerHTML = "";
-        continue;
-      }
-      if (key === "meso") paintRoutes(key, cashForMeso(values.meso, rates), "low");
-      else paintRoutes(key, mesoForCash(values.won, rates), "high");
-    }
     paintSave();
   }
 
@@ -426,9 +428,23 @@ export function render(root) {
   root.addEventListener("click", (event) => {
     const preset = event.target.closest("[data-preset]");
     if (preset) {
-      field("points").value = grouped(preset.dataset.preset);
+      field(preset.dataset.presetField).value = grouped(preset.dataset.preset);
       sfx("tick");
       update({ animate: true });
+      return;
+    }
+    const tabButton = event.target.closest("[data-tab]");
+    const byButton = event.target.closest("[data-by]");
+    if (tabButton || byButton) {
+      if (tabButton) tab = tabButton.dataset.tab;
+      else buyBy = byButton.dataset.by;
+      sfx("tick");
+      update({ animate: true });
+      return;
+    }
+    const need = event.target.closest("[data-need]");
+    if (need) {
+      field(need.dataset.need).focus();
       return;
     }
     if (event.target.closest("[data-save-rate]")) {

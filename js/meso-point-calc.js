@@ -4,6 +4,7 @@
 //   exchange = 게임 내 교환, 1만 포인트당 메소
 //   cash     = 유저 현금 거래, 100만 메소당 원
 // 메소는 BigInt로 계산한다. 포인트를 원으로 바꿀 때 소수(1.05원)가 생기므로 분수(분자·분모)로 들고 가서 마지막에 한 번만 자른다.
+// 거래소 수수료 5%는 어느 방법이든 똑같이 떼므로 넣지 않는다(2026-12-30 사용자 확인).
 // 포인트는 묶음 단위가 아니라 필요한 만큼 살 수 있다고 보고 계산한다.
 
 export const WORLD_COIN_WON = 7.5;
@@ -14,9 +15,9 @@ export const MESO_UNIT = 1000000n; // 현금 거래 시세 단위(100만 메소)
 
 const ceilDiv = (a, b) => (a + b - 1n) / b;
 
-/** 포인트 → 원(소수 둘째 자리까지 정확한 Number). 5,000포인트 = 5,250원 */
+/** 포인트를 직접 충전하는 값(원, 올림). 900포인트 = 945원 */
 export function pointsToWon(points) {
-  return Number(points * WON_PER_10K_POINT) / Number(POINT_UNIT);
+  return ceilDiv(points * WON_PER_10K_POINT, POINT_UNIT);
 }
 
 /** 게임 내 교환 시세를 현금 거래 단위로: 100만 메소당 원(소수 첫째 자리). 3,000만 → 350원 */
@@ -32,18 +33,24 @@ export function cashMesoPer10k(cash) {
 }
 
 /**
- * 상품 포인트 가격의 메소 가치.
- * exchangeMeso: 그 포인트를 게임 안에서 교환하면 받는 메소
- * cashMeso: 그 포인트 값(원)으로 유저에게서 살 수 있는 메소
- * diff = cash − exchange, rate = diff ÷ exchange(%), 시세가 비어 있으면 그 값은 null.
+ * 캐시템 살 때: 포인트 가격 → 직접 충전(원) / 거래소에서 메소로 포인트 사기(메소).
+ * mesoWon: 그 메소를 현금 거래 시세로 친 값(원, 올림). saving = 직접 충전 − mesoWon(양수면 메소로 사는 쪽이 이득).
+ * cashMeso: 충전할 돈으로 현금 거래를 하면 얻는 메소(내림). left = 그 메소로 포인트를 사고 남는 메소(음수면 모자람).
  */
-export function pointValue(points, { exchange = null, cash = null } = {}) {
-  const exchangeMeso = exchange ? (points * exchange) / POINT_UNIT : null;
-  // 원 = points × 10500 / 10000, 메소 = 원 × 100만 / cash
-  const cashMeso = cash ? (points * WON_PER_10K_POINT * MESO_UNIT) / (POINT_UNIT * cash) : null;
-  const diff = exchangeMeso != null && cashMeso != null ? cashMeso - exchangeMeso : null;
-  const rate = diff != null && exchangeMeso > 0n ? Number((diff * 10000n) / exchangeMeso) / 100 : null;
-  return { won: pointsToWon(points), exchangeMeso, cashMeso, diff, rate };
+export function buyPoints(points, { exchange = null, cash = null } = {}) {
+  const won = pointsToWon(points);
+  const meso = exchange ? ceilDiv(points * exchange, POINT_UNIT) : null;
+  const mesoWon = meso != null && cash ? ceilDiv(meso * cash, MESO_UNIT) : null;
+  const cashMeso = cash ? (won * MESO_UNIT) / cash : null;
+  return { won, meso, mesoWon, cashMeso, saving: mesoWon != null ? won - mesoWon : null, left: meso != null && cashMeso != null ? cashMeso - meso : null };
+}
+
+/** 메소 팔 때: 메소 → 포인트(내림)와 그 포인트를 충전하는 값(원, 내림) / 현금 거래로 받는 돈(원, 내림). */
+export function sellMeso(meso, { exchange = null, cash = null } = {}) {
+  const points = exchange ? (meso * POINT_UNIT) / exchange : null;
+  const pointWon = points != null ? (points * WON_PER_10K_POINT) / POINT_UNIT : null;
+  const viaCash = cash ? (meso * cash) / MESO_UNIT : null;
+  return { points, pointWon, viaCash };
 }
 
 /** 원하는 메소에 드는 현금(원, 올림). 현금 거래로 바로 사기 / 포인트를 사서 교환하기. */

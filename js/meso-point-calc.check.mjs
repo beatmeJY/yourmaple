@@ -1,23 +1,26 @@
 import assert from "node:assert/strict";
-import { cashForMeso, cashMesoPer10k, exchangeWonPer1m, mesoForCash, mesoShort, pointValue, pointsToWon } from "./meso-point-calc.js";
+import { buyPoints, cashForMeso, cashMesoPer10k, exchangeWonPer1m, mesoForCash, mesoShort, pointsToWon, sellMeso } from "./meso-point-calc.js";
 
 // 기준: 1만 포인트 = 1,400 월드코인 × 7.5원 = 10,500원
-assert.equal(pointsToWon(10000n), 10500);
-assert.equal(pointsToWon(5000n), 5250);
-assert.equal(pointsToWon(1n), 1.05);
+assert.equal(pointsToWon(10000n), 10500n);
+assert.equal(pointsToWon(5000n), 5250n);
+assert.equal(pointsToWon(1n), 2n); // 1.05원 → 올림
 
-// 사용자 예시: 5,000포인트 = 5,250원, 교환 1만 포인트당 3,000만 → 1,500만, 현금 거래 100만당 300원 → 1,750만
 const rates = { exchange: 30000000n, cash: 300n };
-const value = pointValue(5000n, rates);
-assert.equal(value.won, 5250);
-assert.equal(value.exchangeMeso, 15000000n);
-assert.equal(value.cashMeso, 17500000n); // 5,250 × 100만 ÷ 300
-assert.equal(value.diff, 2500000n);
-assert.equal(value.rate, 16.66); // 250만 ÷ 1,500만 = 16.666…% → 둘째 자리 버림
-
+// 캐시템 살 때: 고순돌 900포인트, 1만 포인트 = 3,000만, 100만 = 290원
+// 충전 945원 / 메소 900×3000 = 270만 → 2.7×290 = 783원 / 945÷290×100만 = 3,258,620(내림)
+assert.deepEqual(buyPoints(900n, { exchange: 30000000n, cash: 290n }), { won: 945n, meso: 2700000n, mesoWon: 783n, cashMeso: 3258620n, saving: 162n, left: 558620n });
+// 메소 현금 시세가 비싸면(400원) 직접 충전이 이득: 2.7×400 = 1,080원, 945원으로는 2,362,500 메소라 모자란다
+assert.deepEqual(buyPoints(900n, { exchange: 30000000n, cash: 400n }), { won: 945n, meso: 2700000n, mesoWon: 1080n, cashMeso: 2362500n, saving: -135n, left: -337500n });
+// 두 시세가 같은 값(3,000만 = 100만당 350원)이면 차이 없음
+assert.equal(buyPoints(900n, { exchange: 30000000n, cash: 350n }).saving, 0n);
 // 시세 하나만 있으면 그쪽만
-assert.deepEqual(pointValue(5000n, { exchange: 30000000n }), { won: 5250, exchangeMeso: 15000000n, cashMeso: null, diff: null, rate: null });
-assert.equal(pointValue(5000n, { cash: 300n }).cashMeso, 17500000n);
+assert.deepEqual(buyPoints(5000n, { exchange: 30000000n }), { won: 5250n, meso: 15000000n, mesoWon: null, cashMeso: null, saving: null, left: null });
+assert.deepEqual(buyPoints(5000n, { cash: 300n }), { won: 5250n, meso: null, mesoWon: null, cashMeso: 17500000n, saving: null, left: null });
+
+// 메소 팔 때: 1억 ÷ 3,000 = 33,333포인트(내림) → 충전 값 34,999원(34,999.65 내림) / 현금 1억 × 290 ÷ 100만 = 29,000원
+assert.deepEqual(sellMeso(100000000n, { exchange: 30000000n, cash: 290n }), { points: 33333n, pointWon: 34999n, viaCash: 29000n });
+assert.deepEqual(sellMeso(100000000n, { cash: 290n }), { points: null, pointWon: null, viaCash: 29000n });
 
 // 서로 다른 단위로 바꿔 보기: 교환 3,000만 = 100만당 350원, 현금 300원 = 1만 포인트(10,500원)당 3,500만
 assert.equal(exchangeWonPer1m(30000000n), 350);

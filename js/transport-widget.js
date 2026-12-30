@@ -1,4 +1,4 @@
-import { transportState, transportTime, transportCountdown } from "./transport-calc.js";
+import { transportRange, transportState, transportTime, transportCountdown } from "./transport-calc.js";
 import { clockOffset, onServerClockChange, serverNow, syncServerClock } from "./server-clock.js";
 
 const elevatorIcon = `<img class="transport-icon" src="img/helios-icon.png" alt="" width="24" height="24" />`;
@@ -28,14 +28,14 @@ function createTransportWidget() {
       <article class="transport-card" data-helios-card>
         <div class="transport-card-title">${elevatorIcon}<h2>헬리오스탑</h2><span data-helios-direction></span></div>
         <strong data-helios-state></strong><p><span data-helios-next></span> <b data-helios-remain></b></p>
-        <div class="transport-times"><span>↑ 다음 출발 <b data-helios-up></b></span><span>↓ 다음 출발 <b data-helios-down></b></span></div>
+        <div class="transport-times"><span>↑ 올라가는 거 타는 시간 <b data-helios-up></b><span data-helios-up-at></span></span><span>↓ 내려가는 거 타는 시간 <b data-helios-down></b><span data-helios-down-at></span></span></div>
       </article>
       <article class="transport-card" data-ship-card>
         <div class="transport-card-title">${shipIcon}<h2>배 시간표</h2><span data-ship-badge></span></div>
         <label class="transport-route-label">노선<select data-ship-route aria-label="배 시간표 노선"><option value="10">오르비스 ↔ 루디브리엄·리프레·아리안트 (10분 간격)</option><option value="15">엘리니아 ↔ 오르비스 (15분 간격)</option></select></label><strong data-ship-state></strong><p><span data-ship-next></span> <b data-ship-remain></b></p>
-        <div class="transport-times"><span>탑승 마감 <b data-ship-close></b></span><span>출발 <b data-ship-depart></b></span></div>
+        <div class="transport-times"><span>배 타는 시간 <b data-ship-close></b><span data-ship-depart></span></span></div>
       </article>
-      <p class="transport-note">배는 출발 1분 전 마감 · <span data-transit-source>기기 시각 기준</span></p>
+      <p class="transport-note">끝 시각이 되면 못 타요 · <span data-transit-source>기기 시각 기준</span></p>
       <p class="transport-skew" data-transit-skew hidden></p>
     </section>
     <button class="transport-toggle" type="button" aria-controls="transport-panel" aria-expanded="false">
@@ -44,7 +44,7 @@ function createTransportWidget() {
   document.body.append(host);
   const button = host.querySelector(".transport-toggle");
   const panel = host.querySelector(".transport-panel");
-  const nodes = Object.fromEntries([...host.querySelectorAll("[data-transit-clock], [data-helios-direction], [data-helios-state], [data-helios-remain], [data-helios-next], [data-helios-up], [data-helios-down], [data-ship-badge], [data-ship-state], [data-ship-next], [data-ship-remain], [data-ship-close], [data-ship-depart], [data-helios-mini], [data-ship-mini], [data-helios-mini-next], [data-ship-mini-next], [data-helios-mini-remain], [data-ship-mini-remain]")].map((node) => [node.attributes[0].name, node]));
+  const nodes = Object.fromEntries([...host.querySelectorAll("[data-transit-clock], [data-helios-direction], [data-helios-state], [data-helios-remain], [data-helios-next], [data-helios-up], [data-helios-down], [data-helios-up-at], [data-helios-down-at], [data-ship-badge], [data-ship-state], [data-ship-next], [data-ship-remain], [data-ship-close], [data-ship-depart], [data-helios-mini], [data-ship-mini], [data-helios-mini-next], [data-ship-mini-next], [data-helios-mini-remain], [data-ship-mini-remain]")].map((node) => [node.attributes[0].name, node]));
   const text = (key, value) => { if (nodes[key].textContent !== value) nodes[key].textContent = value; };
   let timer = 0;
   function update() {
@@ -63,14 +63,16 @@ function createTransportWidget() {
     text("data-helios-state", miniHelios);
     text("data-helios-next", nextHeliosLabel);
     text("data-helios-remain", transportCountdown(nextHeliosAt, now));
-    text("data-helios-up", transportTime(helios.upAt));
-    text("data-helios-down", transportTime(helios.downAt));
+    text("data-helios-up", transportRange(helios.upFrom, helios.upAt));
+    text("data-helios-up-at", `${transportTime(helios.upAt)} 출발`);
+    text("data-helios-down", transportRange(helios.downFrom, helios.downAt));
+    text("data-helios-down-at", `${transportTime(helios.downAt)} 출발`);
     text("data-ship-state", shipLabel);
     text("data-ship-badge", shipLabel);
     text("data-ship-next", { waiting: "다음 탑승", boarding: "마감까지", closed: "출발까지" }[ship.phase]);
     text("data-ship-remain", transportCountdown(ship.changesAt, now));
-    text("data-ship-close", transportTime(ship.closesAt));
-    text("data-ship-depart", transportTime(ship.departsAt));
+    text("data-ship-close", transportRange(ship.boardingAt, ship.closesAt));
+    text("data-ship-depart", `${transportTime(ship.departsAt)} 출발`);
     text("data-helios-mini", miniHelios);
     text("data-ship-mini", shipLabel);
     // 모바일 헤더에서는 남은 시간 숫자만 보이도록 이름과 시간을 나눠 둔다.

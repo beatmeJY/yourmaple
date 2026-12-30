@@ -17,12 +17,14 @@ export function transportState(now = Date.now(), shipInterval = 10) {
   const boardingAt = cycleStart + (shipInterval - 5) * MINUTE;
   const closesAt = cycleStart + (shipInterval - 1) * MINUTE;
   const departsAt = cycleStart + SHIP_CYCLE;
+  const upAt = minuteStart + (((2 - remainder + 4) % 4) || 4) * MINUTE;
+  const downAt = minuteStart + (((4 - remainder) % 4) || 4) * MINUTE;
   const phase = now < boardingAt ? "waiting" : now < closesAt ? "boarding" : "closed";
   return {
     helios: {
       ...HELIOS[remainder], remainder, changesAt: minuteStart + MINUTE,
-      upAt: minuteStart + (((2 - remainder + 4) % 4) || 4) * MINUTE,
-      downAt: minuteStart + (((4 - remainder) % 4) || 4) * MINUTE,
+      // 엘리베이터는 출발 1분 전(출발 대기)부터 출발할 때까지 탄다.
+      upAt, downAt, upFrom: upAt - MINUTE, downFrom: downAt - MINUTE,
     },
     ship: { phase, boardingAt, closesAt, departsAt, changesAt: phase === "waiting" ? boardingAt : phase === "boarding" ? closesAt : departsAt },
   };
@@ -31,6 +33,11 @@ export function transportState(now = Date.now(), shipInterval = 10) {
 const seoulClock = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hourCycle: "h23", hour: "2-digit", minute: "2-digit" });
 export function transportTime(timestamp) {
   return seoulClock.format(timestamp);
+}
+
+/** 탈 수 있는 시간: 19:45 ~ 19:46. 끝 시각이 되면 더는 못 탄다. */
+export function transportRange(from, to) {
+  return `${transportTime(from)} ~ ${transportTime(to)}`;
 }
 
 export function transportCountdown(target, now = Date.now()) {
