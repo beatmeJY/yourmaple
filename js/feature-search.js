@@ -2,7 +2,7 @@ import { events, eventEnded, eventHref } from "./events.js";
 import { navigate, navigatePath } from "./router.js";
 import { sfx } from "./effects.js";
 import { escapeHtml } from "./format.js";
-import { categories, glyphInner, homeRoute } from "./routes.js";
+import { categories, glyphInner, homeRoute, isEndedRoute } from "./routes.js";
 
 // 헤더 기능 검색: 화면 이름·분류 이름으로 찾아 이동한다. "/" 키로 어디서든 검색칸에 들어간다.
 // 평소에는 돋보기 버튼만 보이고(그 자리에 교통 위젯), 누르거나 "/" 를 누르면 검색칸이 펼쳐지고 교통 위젯은 잠깐 숨는다.
@@ -18,14 +18,13 @@ const featureItems = () => [
       aliases: route.aliases,
       category: category.label,
       hue: category.hue,
-      glyph: category.glyph,
-      icon: category.icon,
+      icon: route.icon,
+      eventStatus: isEndedRoute(route) ? "종료" : "",
       quick: Boolean(route.quick),
     })),
   ),
-  // 메뉴에는 없고 헤더 위젯·주소로만 여는 화면
-  { id: "transport", label: "배 시간표 · 헬리오스탑", aliases: ["교통", "배 시간", "엘리베이터", "탑승", "출발", "오르비스", "루디브리엄"], category: "교통", hue: 210, glyph: "⚓", icon: "img/ship-icon.png" },
-  ...events.map(event => ({ glyph: "✦", ...event, href: event.homework ? eventHref(event) : "", category: "이벤트", hue: 295, eventStatus: eventEnded(event) ? "종료" : "진행 중" })),
+  // 숙제표에 든 이벤트는 메뉴에 없고 검색으로만 바로 연다.
+  ...events.filter(event => event.homework).map(event => ({ glyph: "✦", ...event, href: eventHref(event), category: "이벤트", hue: 295, eventStatus: eventEnded(event) ? "종료" : "진행 중" })),
 ];
 
 function normalize(text) {

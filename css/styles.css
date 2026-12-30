@@ -7543,7 +7543,7 @@ body.link-panel-open .link-panel-sheet {
     position: fixed;
     z-index: 30;
     inset: 0 auto 0 0;
-    width: min(84vw, 300px);
+    width: min(88vw, 330px);
     transform: translateX(-105%);
     transition:
       transform 0.46s cubic-bezier(0.22, 1, 0.36, 1),
@@ -11423,106 +11423,94 @@ body {
    ========================================================================== */
 
 .sidebar { background: var(--bg-sidebar); color: var(--sidebar-text); }
-.sidebar-panel { gap: 14px; padding: 22px 16px; }
+.sidebar-panel { gap: 6px; padding: 10px 14px 8px; }
 .brand { display: grid; grid-template-columns: 40px minmax(0, 1fr); grid-template-rows: auto auto; align-items: center; column-gap: 12px; row-gap: 0; padding: 2px 42px 4px 6px; }
 .brand-logo { grid-row: 1 / span 2; width: 40px; height: 40px; border-radius: 12px; box-shadow: 0 6px 18px -6px oklch(0.78 0.16 40 / 0.7); }
 .brand strong { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
 .brand span { color: #b9b1cf; font-size: 12px; }
 
+/* 왼쪽 메뉴(2026-12-30 사용자 요청): 분류 4개, 기능 한 줄 28px·13px 로 한 화면에 최대한 많이. 접으면 기능 아이콘만 한 줄 */
 .nav { gap: 6px; }
-.nav-home,
-.nav-cat {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: 14px;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  text-decoration: none;
-  cursor: var(--cur-hand);
-  transition: transform 0.45s var(--spring), background-color 0.2s;
-}
-.nav-home:hover,
-.nav-cat:hover { background: rgba(255, 255, 255, 0.05); transform: translateX(3px); }
-.nav-home:active,
-.nav-cat:active { transform: scale(0.96); }
-.nav-home > span:last-child,
-.nav-cat-name { flex: 1; font-size: 15px; font-weight: 700; }
-.nav-home.is-active { background: rgba(255, 255, 255, 0.08); }
-.nav-glyph {
-  --chip: rgba(255, 255, 255, 0.08);
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 12px;
-  background: var(--chip);
-  color: #f3effb;
-  font-size: 15px;
-  font-weight: 800;
-  transition: background-color 0.3s, color 0.3s, box-shadow 0.3s;
-}
-.nav-glyph.is-long { font-size: 10px; letter-spacing: -0.02em; }
-.nav-home.is-active .nav-glyph { background: var(--cta); color: var(--accent-ink); box-shadow: 0 6px 20px -4px oklch(0.78 0.16 40 / 0.8); }
-.nav-group .nav-glyph { --chip: oklch(0.78 0.13 var(--hue) / 0.16); color: oklch(0.86 0.1 var(--hue)); }
-.nav-group.is-active .nav-glyph { background: var(--cat); color: #120c22; box-shadow: 0 6px 20px -4px oklch(0.8 0.13 var(--hue) / 0.8); }
-.nav-count { color: var(--faint); font-size: 12px; }
-.nav-chev { color: var(--muted); font-size: 14px; transition: transform 0.4s var(--spring); }
-.nav-group.is-open .nav-chev { transform: rotate(90deg); }
-.nav-groups { display: flex; flex-direction: column; gap: 4px; }
+.nav-groups { display: flex; flex-direction: column; gap: 5px; }
 .nav.is-entering .nav-group { animation: ym-fade-up 0.5s var(--ease-out) both; animation-delay: calc(0.1s + var(--i) * 0.05s); }
-
-/* 작은 분류: 0fr → 1fr 로 부드럽게 펼친다 */
-.nav-subs { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.45s var(--ease-out); }
-.nav-group.is-open .nav-subs { grid-template-rows: 1fr; }
-.nav-subs-inner { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow: hidden; margin: 0 0 0 26px; padding-left: 16px; border-left: 1px solid rgba(255, 255, 255, 0.1); }
-.nav-group.is-open .nav-subs-inner { margin: 2px 0 8px 26px; }
+.nav-cat,
 .nav-sub {
   display: flex;
   align-items: center;
-  gap: 10px;
   width: 100%;
-  padding: 8px 12px;
   border: 0;
-  border-radius: 12px;
   background: transparent;
-  color: #b9b1cf;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 500;
+  font-family: inherit;
   text-align: left;
   text-decoration: none;
   cursor: var(--cur-hand);
-  transition: transform 0.45s var(--spring), background-color 0.25s, color 0.25s;
 }
-.nav-sub:hover { color: var(--text); transform: translateX(3px); }
-.nav-sub:active { transform: scale(0.95); }
-.nav-sub.is-active { background: rgba(255, 255, 255, 0.1); color: var(--text); font-weight: 700; }
-.nav-sub.is-planned { color: var(--muted); }
-.nav-sub.is-planned.is-shaking { background: var(--line); }
-@media (prefers-reduced-motion: no-preference) {
-  .nav-sub.is-planned.is-shaking { animation: qs-shake 0.45s; }
+.nav-cat {
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 8px;
+  color: oklch(0.84 0.09 var(--hue));
+  font-size: 12px;
+  transition: background-color 0.2s;
 }
-.nav-sub-status {
-  margin-inline-start: auto;
-  padding: 2px 6px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  color: var(--muted);
-  font-size: 11px;
-  white-space: nowrap;
+.nav-cat:hover { background: rgba(255, 255, 255, 0.05); }
+.nav-cat-name { font-weight: 800; letter-spacing: 0.01em; }
+.nav-cat::before { content: ""; order: 1; flex: 1; height: 1px; background: linear-gradient(90deg, oklch(0.8 0.13 var(--hue) / 0.35), transparent); }
+.nav-count { order: 2; color: var(--muted); font-size: 11px; }
+.nav-chev { order: 3; color: var(--muted); font-size: 13px; transition: transform 0.4s var(--spring); }
+.nav-group.is-open .nav-chev { transform: rotate(90deg); }
+
+/* 작은 분류: 0fr → 1fr 로 부드럽게 펼친다. 접힌 줄은 키보드로도 들어가지 않게 숨긴다 */
+.nav-subs { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 0.4s var(--ease-out), visibility 0s linear 0.4s; }
+.nav-group.is-open .nav-subs { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows 0.4s var(--ease-out); }
+.nav-subs-inner { min-height: 0; overflow: hidden; }
+.nav-sub {
+  gap: 9px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 9px;
+  color: #cbc4de;
+  font-size: 13px;
+  font-weight: 600;
+  transition: transform 0.35s var(--spring), background-color 0.2s, color 0.2s;
 }
-.nav-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 255, 255, 0.18); transition: background-color 0.3s, box-shadow 0.3s; }
-.nav-sub.is-active .nav-dot { background: var(--cat); box-shadow: 0 0 10px var(--cat); }
-.nav-home:focus-visible,
+.nav-sub:hover { background: rgba(255, 255, 255, 0.05); color: var(--text); transform: translateX(2px); }
+.nav-sub:active { transform: scale(0.97); }
+.nav-sub.is-active { background: oklch(0.8 0.13 var(--hue) / 0.18); box-shadow: inset 2px 0 0 var(--cat); color: var(--text); font-weight: 800; }
+.nav-sub-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-sub-status { flex: none; padding: 1px 6px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 11px; line-height: 1.3; white-space: nowrap; }
+.nav-ico { display: grid; flex: none; place-items: center; width: 20px; height: 20px; }
+.nav-ico > .glyph-icon { width: 20px; height: 20px; max-width: none; transform: translate(var(--icon-x, 0%), var(--icon-y, 0%)) scale(var(--icon-scale, 1)); }
+/* 줄여 쓰는 큰 그림은 도트 확대 대신 부드럽게 */
+.nav-ico > .glyph-icon[src^="img/"] { image-rendering: auto; }
+.is-ended > .nav-ico { opacity: 0.5; filter: grayscale(0.7); }
+.nav-sub.is-ended:not(.is-active) { color: var(--muted); }
+
+/* 접힌 분류: 안에 든 기능을 작은 아이콘으로. 이름은 분류 줄 오른쪽에 뜬다(사이드바 밖으로 잘리지 않게) */
+.nav-mini { position: relative; display: flex; gap: 1px; padding: 2px 5px 4px; }
+.nav-group.is-open .nav-mini { display: none; }
+.nav-mini-item { display: grid; flex: none; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 7px; background: transparent; cursor: var(--cur-hand); transition: background-color 0.2s; }
+/* 움직임은 그림에만 준다. 칸이 움직이면(transform) 이름표의 기준이 칸으로 바뀌어 사이드바 왼쪽에서 잘린다 */
+.nav-mini-item .nav-ico { transition: transform 0.35s var(--spring); animation: nav-mini-in 0.3s var(--ease-out) backwards; }
+.nav-mini-item:hover { background: rgba(255, 255, 255, 0.1); }
+.nav-mini-item:hover .nav-ico { transform: scale(1.18); }
+.nav-mini-item.is-active { background: oklch(0.8 0.13 var(--hue) / 0.22); box-shadow: 0 0 0 1.5px var(--cat), 0 0 10px oklch(0.8 0.13 var(--hue) / 0.6); }
+.nav-mini-item::after { content: attr(data-name); position: absolute; right: 4px; bottom: calc(100% + 1px); padding: 3px 9px; border: 1px solid oklch(0.8 0.13 var(--hue) / 0.5); border-radius: 8px; background: #1d1436; color: var(--text); font-size: 12px; font-weight: 700; line-height: 1.2; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity 0.15s; }
+.nav-mini-item:is(:hover, :focus-visible)::after { opacity: 1; }
+@keyframes nav-mini-in { from { opacity: 0; transform: scale(0.6); } }
 .nav-cat:focus-visible,
-.nav-sub:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.nav-sub:focus-visible,
+.nav-mini-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+
+@media (max-width: 800px) {
+  /* 휴대폰: 누르기 쉬운 높이로 두 칸씩. 접힌 아이콘은 보여 주기만 하고 누르면 분류가 펼쳐진다 */
+  .nav-cat { height: 32px; font-size: 13px; }
+  .nav-subs-inner { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 4px; }
+  .nav-sub { gap: 7px; height: 42px; padding: 0 7px; }
+  .nav-mini { min-height: 40px; align-items: center; cursor: var(--cur-hand); }
+  .nav-mini-item { pointer-events: none; }
+}
 
 /* 헤더: 분류 색 점 + 분류 › 화면 */
 .topbar { min-height: 64px; padding: 10px 28px; }
@@ -11546,12 +11534,14 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .nav.is-entering .nav-group { animation: none; }
+  .nav-mini-item .nav-ico { transition: none; animation: none; }
   .nav-subs,
+  .nav-group.is-open .nav-subs,
   .nav-chev,
-  .nav-home,
   .nav-cat,
   .nav-sub,
-  .nav-glyph { transition: none; }
+  .nav-mini-item,
+  .nav-mini-item::after { transition: none; }
 }
 
 /* ==========================================================================
@@ -12059,15 +12049,16 @@ a.ym-hero-exp-time,
 .ym-hero-empty .ym-add { display: inline-flex; align-items: center; text-decoration: none; }
 
 /* 모든 기능 타일 */
-.ym-feature-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.ym-feature-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 12px; }
 .ym-feature-tile { display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 1px solid oklch(0.8 0.13 var(--hue) / 0.22); border-radius: 20px; background: linear-gradient(160deg, oklch(0.55 0.12 var(--hue) / 0.2), rgba(255, 255, 255, 0.03)); animation: ym-fade-up 0.6s calc(0.15s + var(--i, 0) * 0.05s) var(--ease-out) both; transition: transform 0.5s var(--spring), box-shadow 0.3s; }
 .ym-feature-tile:hover { transform: translateY(-4px); box-shadow: 0 18px 32px -14px oklch(0.8 0.13 var(--hue)); }
-.ym-feature-main { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; }
-.ym-feature-main:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 12px; }
 .ym-feature-glyph { display: grid; flex: none; place-items: center; width: 38px; height: 38px; border-radius: 13px; background: oklch(0.8 0.13 var(--hue)); box-shadow: 0 6px 18px -4px oklch(0.8 0.13 var(--hue)); color: #120c22; font-size: 17px; font-weight: 800; }
 .ym-feature-glyph.is-small { font-size: 11px; }
-.ym-feature-main strong { font-size: 15px; font-weight: 800; line-height: 1.25; }
+.ym-feature-tile h3 { margin: 0; color: oklch(0.86 0.09 var(--hue)); font-size: 15px; font-weight: 800; }
 .ym-feature-subs { display: flex; flex-wrap: wrap; gap: 6px; }
+.ym-feature-sub .nav-ico { margin-right: 6px; }
+.ym-feature-sub em { margin-left: 6px; color: var(--muted); font-size: 11px; font-style: normal; }
+.ym-feature-sub.is-ended { color: var(--muted); }
 .ym-feature-sub { display: inline-flex; align-items: center; min-height: 30px; padding: 5px 11px; line-height: 1.3; text-align: left; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: var(--radius-pill); background: rgba(0, 0, 0, 0.22); color: #e6e0f3; font: inherit; font-size: 13px; font-weight: 600; text-decoration: none; cursor: var(--cur-hand); transition: transform 0.45s var(--spring), background-color 0.2s; }
 .ym-feature-sub:hover { transform: translateY(-1px); background: rgba(255, 255, 255, 0.12); }
 .ym-feature-sub:active { transform: scale(0.9); }
@@ -12120,7 +12111,7 @@ a.ym-hero-exp-time,
   .ym-hero-face,
   .ym-hero-face .char-face { width: 72px; height: 72px; }
   .ym-hero-name strong { font-size: 21px; }
-  .ym-feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .ym-feature-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .ym-feature-tile { padding: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -14519,32 +14510,22 @@ body.nav-open .transport-widget { visibility: hidden; }
 .transport-mini small { color: var(--gold); font-size: 11px; line-height: 1.25; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* 무릉도장 메뉴 아이콘(그림, 2026-10-21): 글자 대신 그림을 칸에 꽉 채운다. 픽셀 그림이라 흐려지지 않게 */
-.nav-glyph.is-icon, .ym-feature-glyph.is-icon, .feature-search-glyph.is-icon { padding: 0; overflow: hidden; background: transparent; box-shadow: none; }
+.ym-feature-glyph.is-icon, .feature-search-glyph.is-icon { padding: 0; overflow: hidden; background: transparent; box-shadow: none; }
 .glyph-icon { display: block; width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
-.nav-glyph.is-icon .glyph-icon, .feature-search-glyph.is-icon .glyph-icon { transform: scale(1.12); }
+.feature-search-glyph.is-icon .glyph-icon { transform: scale(1.12); }
 .ym-feature-glyph.is-icon .glyph-icon { filter: drop-shadow(0 4px 10px oklch(0.8 0.13 var(--hue, 25) / 0.45)); }
-.nav-group.is-active .nav-glyph.is-icon { background: transparent; box-shadow: none; filter: drop-shadow(0 0 8px oklch(0.8 0.13 var(--hue) / 0.75)); }
 .fx-boss-entry[data-boss="rift"] { --entry-tone: oklch(0.8 0.13 240); }
-/* 메뉴가 하나뿐인 분류: 분류 줄 자체가 그 화면 링크(펼침·개수·화살표 없음) */
-a.nav-cat.nav-single { color: inherit; text-decoration: none; }
-.nav-group.is-single.is-active .nav-single { background: rgba(255, 255, 255, 0.1); }
-.nav-group.is-single.is-active .nav-cat-name { color: var(--text); }
-/* 링크(패널) 타일은 버튼이라 기본 버튼 모양을 지운다. 사이드바 .nav-cat 은 원래 버튼 스타일이라 그대로 둔다 */
-button.ym-feature-main { padding: 0; font: inherit; text-align: left; background: none; border: 0; cursor: var(--cur-hand); }
-
 /* 배 시간표: 사용자 제공 비행선 그림 (2026-10-21) */
 .transport-widget img.transport-icon { width: 24px; height: 24px; flex: none; object-fit: contain; image-rendering: pixelated; }
 
 /* 메뉴 아이콘은 같은 자리를 쓰고, PNG 투명 여백만 보정해 실제 그림 크기를 맞춘다. */
-.nav-glyph { width: 36px; height: 36px; }
-:is(.nav-glyph, .feature-search-glyph, .ym-feature-glyph).is-icon {
+:is(.feature-search-glyph, .ym-feature-glyph).is-icon {
   padding: 0; border: 0; border-radius: 0; overflow: visible;
   background: transparent; box-shadow: none;
 }
-.nav-glyph.is-icon > .glyph-icon { width: 36px; height: 36px; }
 .feature-search-glyph.is-icon > .glyph-icon { width: 30px; height: 30px; }
 .ym-feature-glyph.is-icon > .glyph-icon { width: 38px; height: 38px; }
-:is(.nav-glyph, .feature-search-glyph, .ym-feature-glyph).is-icon > .glyph-icon {
+:is(.feature-search-glyph, .ym-feature-glyph).is-icon > .glyph-icon {
   max-width: none; padding: 0; object-fit: contain;
   transform: translate(var(--icon-x, 0%), var(--icon-y, 0%)) scale(var(--icon-scale, 1));
 }

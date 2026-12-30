@@ -44,7 +44,8 @@ async function showPage() {
   // renderRoute 가 #main 을 새 요소로 바꾸므로(이전 화면의 처리기 정리) 화면 이름은 그 안에서 적는다.
   const activeId = await renderRoute(main);
   if (!activeId) return;
-  const label = routes.find((route) => route.id === activeId)?.label ?? ({ transport: "배 시간표·헬리오스탑", "catalog-review": "비공개 검토", "monster-trash": "삭제한 몬스터", "quest-trash": "삭제한 퀘스트", "quest-review": "퀘스트 검토함", "quest-levels": "시작 레벨 확인" })[activeId];
+  const route = routes.find((item) => item.id === activeId);
+  const label = route?.title ?? route?.label ?? ({ events: "이벤트 보관함", "catalog-review": "비공개 검토", "monster-trash": "삭제한 몬스터", "quest-trash": "삭제한 퀘스트", "quest-review": "퀘스트 검토함", "quest-levels": "시작 레벨 확인" })[activeId];
   // 화면이 정한 제목(예: 고른 몬스터)이 있으면 그것을 쓴다.
   document.title = document.querySelector("#main")?.dataset.docTitle || (activeId === "dashboard" ? "Your Maple 유얼메이플 | 메랜·메이플랜드 계산기·도감·시간표"
     : `${activeId === "dojo" ? "무릉도장 계산기" : label ?? "Your Maple"} | Your Maple`);
@@ -143,22 +144,14 @@ function showSetup(error) {
 }
 
 document.body.addEventListener("click", async (event) => {
-  const navCategory = event.target.closest("[data-nav-cat]");
+  // 접힌 분류의 작은 아이콘은 그 기능으로 가고, 아이콘 사이 빈 곳(휴대폰은 아이콘 줄 전체)은 분류를 펼친다.
+  const navCategory = !event.target.closest(".nav-mini-item") && event.target.closest("[data-nav-cat]");
   if (navCategory) {
     sfx("tick");
     toggleNavCategory(navCategory);
     return;
   }
-  const plannedEnhance = event.target.closest("[data-planned-enhance]");
-  if (plannedEnhance) {
-    if (plannedEnhance.classList.contains("is-shaking")) return;
-    plannedEnhance.classList.add("is-shaking");
-    window.setTimeout(() => plannedEnhance.classList.remove("is-shaking"), 450);
-    sfx("fail");
-    notify("아직 개발 중이에요", "error");
-    return;
-  }
-  if (event.target.closest(".nav-sub, .nav-home, .nav-single, [data-brand-home]")) sfx("tick");
+  if (event.target.closest(".nav-sub, .nav-mini-item, [data-brand-home]")) sfx("tick");
   // 이미 홈에서 로고를 누르면 주소가 그대로라 화면 이동이 없으니 모바일 메뉴만 닫는다.
   if (event.target.closest("[data-brand-home]") && !isDesktopNav()) setNavOpen(false);
   if (event.target.closest("[data-sound-toggle]")) {

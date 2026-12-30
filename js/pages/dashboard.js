@@ -11,7 +11,7 @@ import { expProgress } from "../exp-progress.js";
 import { formatMinutes } from "../hunt-calc.js";
 import { jobLabel, jobRecord } from "../job-label.js";
 import { loadMainCharacter, mainCharacterId, setMainCharacter } from "../profile.js";
-import { categories, glyphInner, routes } from "../routes.js";
+import { categories, glyphInner, isEndedRoute, routes } from "../routes.js";
 import { isLoggedIn, rememberNext } from "../session.js";
 import { getSupabase } from "../supabase-client.js";
 
@@ -380,25 +380,20 @@ function paintHero(hero, rows, heroId, progress) {
 
 function featureTile(category, index) {
   const subs = category.routes
-    .map((route) =>
-      route.quick
-        ? `<button type="button" class="ym-feature-sub" data-quick-nav="${route.id}">${escapeHtml(route.label)}</button>`
-        : `<a class="ym-feature-sub" href="${routePath(route.id)}">${escapeHtml(route.label)}</a>`,
-    )
+    .map((route) => {
+      const ended = isEndedRoute(route);
+      const inner = `<i class="nav-ico" aria-hidden="true">${glyphInner(route)}</i><span>${escapeHtml(route.label)}</span>${ended ? "<em>종료</em>" : ""}`;
+      const name = `ym-feature-sub${ended ? " is-ended" : ""}`;
+      return route.quick
+        ? `<button type="button" class="${name}" data-quick-nav="${route.id}">${inner}</button>`
+        : `<a class="${name}" href="${routePath(route.id)}">${inner}</a>`;
+    })
     .join("");
-  const first = category.routes.find((route) => !route.quick) ?? category.routes[0];
-  const glyph = String(category.glyph);
-  // 링크처럼 화면이 없는(quick) 분류는 타일을 눌러도 패널을 연다.
-  const mainAttrs = first.quick ? `type="button" data-quick-nav="${first.id}"` : `href="${routePath(first.id)}"`;
-  const mainTag = first.quick ? "button" : "a";
   return `
-    <div class="ym-feature-tile" style="--hue:${category.hue};--i:${index}">
-      <${mainTag} class="ym-feature-main" ${mainAttrs}>
-        <span class="ym-feature-glyph${category.icon ? " is-icon" : glyph.length > 1 ? " is-small" : ""}" aria-hidden="true">${category.icon ? glyphInner(category) : escapeHtml(glyph)}</span>
-        <strong>${escapeHtml(category.label)}</strong>
-      </${mainTag}>
+    <section class="ym-feature-tile" style="--hue:${category.hue};--i:${index}">
+      <h3>${escapeHtml(category.label)}</h3>
       <div class="ym-feature-subs">${subs}</div>
-    </div>
+    </section>
   `;
 }
 
